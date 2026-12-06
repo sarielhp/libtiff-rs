@@ -2320,44 +2320,23 @@ pub extern "C" fn TIFFRGBAImageGet(
             };
             // SAFETY: im.tif checked non-null above.
             let handle = unsafe { &mut *im.tif };
-            let pixels = handle
+            let n = usize::try_from(width)
+                .ok()
+                .and_then(|w| usize::try_from(height).ok().and_then(|h| w.checked_mul(h)))
+                .ok_or_else(|| "TIFFRGBAImageGet: raster size overflow".to_string())?;
+            let raster_slice = unsafe { std::slice::from_raw_parts_mut(raster, n) };
+            handle
                 .doc
-                .read_rgba_image_oriented(width, height, req, im.stoponerr != 0)
+                .read_rgba_raster_oriented(
+                    raster_slice,
+                    width,
+                    height,
+                    im.col_offset,
+                    im.row_offset,
+                    req,
+                    im.stoponerr != 0,
+                )
                 .map_err(|e| format!("{e}"))?;
-            // Honour row/col offsets: copy the requested w*h window
-            // out of the whole-image raster when offsets are set.
-            let full_w = pixels.len() / (height.max(1) as usize);
-            let _ = full_w;
-            let col0 = im.col_offset.max(0) as usize;
-            let row0 = im.row_offset.max(0) as usize;
-            if col0 == 0 && row0 == 0 {
-                // SAFETY: raster sized width*height by contract.
-                unsafe {
-                    std::ptr::copy_nonoverlapping(
-                        pixels.as_ptr(),
-                        raster,
-                        pixels.len(),
-                    )
-                };
-            } else {
-                // pixels here is already width*height (the requested
-                // window size), produced by the oriented reader over
-                // the image dimensions. Offsets only make sense when
-                // the caller asked for a sub-window of the image; in
-                // that case upstream reads exactly that window. The
-                // core reader maps the window onto the image, so a
-                // plain copy is correct for the common offset use by
-                // TIFFReadRGBAStrip/Tile (which do not route through
-                // this function in this implementation).
-                // SAFETY: raster sized width*height by contract.
-                unsafe {
-                    std::ptr::copy_nonoverlapping(
-                        pixels.as_ptr(),
-                        raster,
-                        pixels.len(),
-                    )
-                };
-            }
             Ok(())
         },
     );

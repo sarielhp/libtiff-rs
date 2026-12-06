@@ -585,9 +585,9 @@ pub extern "C" fn TIFFMergeFieldInfo(
                     tag: entry.field_tag,
                     read_count: 0,
                     write_count: 0,
-                    field_type: TiffDataType::Any,
+                    field_type,
                     setget: TiffSetGetFieldType::Undefined,
-                    pass_count: false,
+                    pass_count,
                     ok_to_change: entry.field_oktochange != 0,
                     name,
                 });

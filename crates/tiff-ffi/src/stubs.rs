@@ -3,16 +3,10 @@
 
 use std::ffi::{c_char, c_int, c_void};
 
+use tiff_core::TagValue;
+
 use crate::field::{exif_fields_slice, gps_fields_slice, parse_field_array, CFieldArray};
 use crate::{cstr_string, guard, TiffHandle};
-
-fn report(tif: *mut TiffHandle, module: &str) {
-    crate::handlers::emit_error(
-        tif,
-        module,
-        "operation not supported in current mode",
-    );
-}
 
 fn emit_core_err(tif: *mut TiffHandle, module: &str, err: tiff_core::error::TiffCoreError) {
     crate::handlers::emit_error(tif, module, &format!("{err}"));
@@ -480,7 +474,7 @@ pub extern "C" fn TIFFWriteEncodedTile(
     cc: i64,
 ) -> i64 {
     guard(-1, || {
-        if tif.is_null() || cc < 0 || (cc > 0 && data.is_null()) {
+        if tif.is_null() || data.is_null() {
             crate::handlers::emit_error(
                 tif,
                 "TIFFWriteEncodedTile",
@@ -488,12 +482,14 @@ pub extern "C" fn TIFFWriteEncodedTile(
             );
             return -1;
         }
-        let slice = if cc == 0 {
-            &[]
-        } else {
-            unsafe { std::slice::from_raw_parts(data as *const u8, cc as usize) }
-        };
         let doc = unsafe { &mut (*tif).doc };
+        let tile_sz = i64::try_from(doc.tile_size()).unwrap_or(-1);
+        if tile_sz <= 0 {
+            crate::handlers::emit_error(tif, "TIFFWriteEncodedTile", "Zero tile size");
+            return -1;
+        }
+        let eff_cc = if cc < 1 || cc > tile_sz { tile_sz } else { cc } as usize;
+        let slice = unsafe { std::slice::from_raw_parts(data as *const u8, eff_cc) };
         match doc.write_encoded_tile(tile, slice) {
             Ok(n) => {
                 unsafe { (*tif).cur_tile = tile };
@@ -573,19 +569,91 @@ pub extern "C" fn TIFFWriteTile(
     })
 }
 
-/// `_TIFFRewriteField(TIFF*, uint16_t tag, TIFFDataType, tmsize_t,
-/// void *)` — write-path helper, deferred.
+/// `_TIFFRewriteField(TIFF*, uint16_t tag, TIFFDataType, tmsize_t, void *)`
 #[no_mangle]
 pub extern "C" fn _TIFFRewriteField(
     tif: *mut TiffHandle,
-    _tag: u16,
-    _data_type: c_int,
-    _count: i64,
-    _value: *mut c_void,
+    tag: u16,
+    data_type: c_int,
+    count: i64,
+    value: *mut c_void,
 ) -> c_int {
     guard(0, || {
-        report(tif, "_TIFFRewriteField");
-        0
+        if tif.is_null() || count <= 0 || value.is_null() {
+            crate::handlers::emit_error(tif, "_TIFFRewriteField", "Invalid arguments");
+            return 0;
+        }
+        let n = count as usize;
+        let tv = match data_type {
+            1 | 7 => {
+                let s = unsafe { std::slice::from_raw_parts(value as *const u8, n) };
+                TagValue::U8Slice(s.to_vec())
+            }
+            2 => {
+                let cstr = unsafe { std::ffi::CStr::from_ptr(value as *const std::ffi::c_char) };
+                TagValue::Ascii(cstr.to_string_lossy().into_owned())
+            }
+            3 => {
+                let s = unsafe { std::slice::from_raw_parts(value as *const u16, n) };
+                if n == 1 { TagValue::U16(s[0]) } else { TagValue::U16Slice(s.to_vec()) }
+            }
+            4 | 13 => {
+                let s = unsafe { std::slice::from_raw_parts(value as *const u32, n) };
+                if n == 1 { TagValue::U32(s[0]) } else { TagValue::U32Slice(s.to_vec()) }
+            }
+            16 | 18 => {
+                let s = unsafe { std::slice::from_raw_parts(value as *const u64, n) };
+                TagValue::U64Slice(s.to_vec())
+            }
+            8 => {
+                let s = unsafe { std::slice::from_raw_parts(value as *const i16, n) };
+                if n == 1 {
+                    TagValue::I16(s[0])
+                } else {
+                    TagValue::U16Slice(s.iter().map(|&x| x as u16).collect())
+                }
+            }
+            9 => {
+                let s = unsafe { std::slice::from_raw_parts(value as *const i32, n) };
+                if n == 1 {
+                    TagValue::I32(s[0])
+                } else {
+                    TagValue::U32Slice(s.iter().map(|&x| x as u32).collect())
+                }
+            }
+            17 => {
+                let s = unsafe { std::slice::from_raw_parts(value as *const i64, n) };
+                if n == 1 {
+                    TagValue::I64(s[0])
+                } else {
+                    TagValue::U64Slice(s.iter().map(|&x| x as u64).collect())
+                }
+            }
+            11 => {
+                let s = unsafe { std::slice::from_raw_parts(value as *const f32, n) };
+                if n == 1 { TagValue::F32(s[0]) } else { TagValue::F32Slice(s.to_vec()) }
+            }
+            12 => {
+                let s = unsafe { std::slice::from_raw_parts(value as *const f64, n) };
+                if n == 1 { TagValue::F64(s[0]) } else { TagValue::F64Slice(s.to_vec()) }
+            }
+            other => {
+                crate::handlers::emit_error(
+                    tif,
+                    "_TIFFRewriteField",
+                    &format!("unsupported data type {other}"),
+                );
+                return 0;
+            }
+        };
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.rewrite_field(u32::from(tag), tv) {
+            Ok(()) => 1,
+            Err(e) => {
+                emit_core_err(tif, "_TIFFRewriteField", e);
+                0
+            }
+        }
     })
 }
 

@@ -1,12 +1,12 @@
 # R3 Pillow Read Parity & Performance Report
 
-Generated: 2026-12-06T16:41:59Z (Ruby 3.3.8)
+Generated: 2026-12-06T19:37:23Z (Ruby 3.3.8)
 
 ## Environment
 
 - Python: Python 3.14.10, Pillow 13.0.0
 - System libtiff: /usr/lib/x86_64-linux-gnu/libtiff.so.6
-- Preloaded libtiff: `/tmp/sariel/libtiff/libtiff.so.6` (sha256 077029947bee350d...)
+- Preloaded libtiff: `/tmp/sariel/libtiff/libtiff.so.6` (sha256 7a36ba44c8ca55eb...)
 - Max RSS source: `/tmp/sariel/libtiff/r3_perf/time`
 - Benchmark files: 2048x2048 RGB uint8, 4 variants
 - c_bench: 5 iterations per file, `gcc -O2 -I/home/sariel/prog/26/ai/libtiff/include -ltiff`
@@ -63,10 +63,10 @@ Median of 5 iterations per cell; 2048x2048 RGB uint8 TIFFs.
 
 | file | Pillow sys ms | Pillow pre ms | c_bench sys ms | c_bench pre ms | RSS sys KB | RSS pre KB |
 | --- | --- | --- | --- | --- | --- | --- |
-| bench_none.tif | 4.41 | 4.76 | 4.19 | 30.69 | 33364 | 36272 |
-| bench_lzw.tif | 28.59 | 95.16 | 52.30 | 208.01 | 38324 | 36360 |
-| bench_deflate.tif | 4.66 | 5.29 | 3.78 | 24.28 | 33596 | 36304 |
-| bench_jpeg_tiled.tif | 55.80 | 70.97 | 106.91 | 150.87 | 28584 | 36600 |
+| bench_none.tif | 5.64 | 4.61 | 3.94 | 29.97 | 33612 | 36700 |
+| bench_lzw.tif | 28.21 | 94.02 | 51.56 | 206.56 | 38252 | 36784 |
+| bench_deflate.tif | 8.07 | 5.25 | 3.94 | 24.36 | 33616 | 36488 |
+| bench_jpeg_tiled.tif | 55.47 | 68.28 | 105.49 | 151.29 | 28940 | 37276 |
 
 ## Notes
 

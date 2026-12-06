@@ -19,6 +19,8 @@
 //! * [`codec_query`]: configured-codec queries (OJPEG/LZMA disabled).
 
 pub mod codec_query;
+pub mod codecs_ext;
+pub mod jpeg_encode;
 pub mod decode;
 pub mod encode;
 pub mod error;

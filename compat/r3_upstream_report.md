@@ -41,7 +41,7 @@ Expect:   0   0   134   119
 | Library | Total | Passed | Failed |
 | --- | --- | --- | --- |
 | system | 26 | 26 | 0 |
-| Rust | 26 | 24 | 2 |
+| Rust | 26 | 26 | 0 |
 
 ### Check results
 
@@ -56,8 +56,8 @@ Expect:   0   0   134   119
 | `dir_two_ifds_navigation` | PASS | PASS |  |
 | `dir_loop_first_count` | PASS | PASS |  |
 | `dir_loop_first_navigation` | PASS | PASS |  |
-| `dir_loop_self_open` | PASS | FAIL | TIFFOpen returned NULL for /home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_to_self.tif |
-| `dir_loop_self_read` | PASS | FAIL | TIFFOpen returned NULL |
+| `dir_loop_self_open` | PASS | PASS |  |
+| `dir_loop_self_read` | PASS | PASS |  |
 | `dir_custom_offsets` | PASS | PASS |  |
 | `dir_custom_exif_read` | PASS | PASS |  |
 | `dir_custom_gps_read` | PASS | PASS |  |
@@ -76,6 +76,5 @@ Expect:   0   0   134   119
 
 ## Divergences
 
-- `dir_loop_self_open`: system=PASS, Rust=FAIL (TIFFOpen returned NULL for /home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_to_self.tif)
-- `dir_loop_self_read`: system=PASS, Rust=FAIL (TIFFOpen returned NULL)
+- None.
 

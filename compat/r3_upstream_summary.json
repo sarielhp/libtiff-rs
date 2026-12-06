@@ -184,9 +184,9 @@
       },
       "rust": {
         "command": "/tmp/sariel/libtiff/r3_upstream/r3_api_suite /home/sariel/prog/26/ai/libtiff",
-        "exit_status": 1,
-        "stdout": "PASS open_options_alloc\nPASS open_options_ext_open\nPASS open_options_ext_geometry\nPASS open_options_warn_unknown_tags\nPASS open_options_small_limit_rejected\nPASS dir_two_ifds_count\nPASS dir_two_ifds_navigation\nPASS dir_loop_first_count\nPASS dir_loop_first_navigation\nFAIL dir_loop_self_open: TIFFOpen returned NULL for /home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_to_self.tif\nFAIL dir_loop_self_read: TIFFOpen returned NULL\nPASS dir_custom_offsets\nPASS dir_custom_exif_read\nPASS dir_custom_gps_read\nPASS rgba_image_rgb\nPASS rgba_strip_rgb\nPASS rgba_image_jpeg_tile\nPASS rgba_tile_jpeg\nPASS raw_strip_size_rgb\nPASS raw_strip_read_rgb\nPASS raw_tile_read\nPASS raw_strip_size_tiled\nPASS field_find_width\nPASS field_find_any\nPASS field_merge_return\nPASS field_merge_findable\nSUMMARY total=26 failed=2\n",
-        "stderr": "[upstream/image-tiff/src/decoder/ifd.rs:723:32] TiffError::LimitsExceeded = LimitsExceeded\n[upstream/image-tiff/src/decoder/ifd.rs:723:32] TiffError::LimitsExceeded = LimitsExceeded\n_TIFFmallocExt: allocation of 120 bytes exceeds max_single_mem_alloc 1\nTIFFOpen: allocation limit exceeded: allocation of 120 bytes exceeds max_single_mem_alloc 1\nTIFFSetDirectory: invalid directory 2\nTIFFSetDirectory: invalid directory 2\nTIFFOpen: decode error: format error: file contained a cycle in the list of IFDs\n",
+        "exit_status": 0,
+        "stdout": "PASS open_options_alloc\nPASS open_options_ext_open\nPASS open_options_ext_geometry\nPASS open_options_warn_unknown_tags\nPASS open_options_small_limit_rejected\nPASS dir_two_ifds_count\nPASS dir_two_ifds_navigation\nPASS dir_loop_first_count\nPASS dir_loop_first_navigation\nPASS dir_loop_self_open\nPASS dir_loop_self_read\nPASS dir_custom_offsets\nPASS dir_custom_exif_read\nPASS dir_custom_gps_read\nPASS rgba_image_rgb\nPASS rgba_strip_rgb\nPASS rgba_image_jpeg_tile\nPASS rgba_tile_jpeg\nPASS raw_strip_size_rgb\nPASS raw_strip_read_rgb\nPASS raw_tile_read\nPASS raw_strip_size_tiled\nPASS field_find_width\nPASS field_find_any\nPASS field_merge_return\nPASS field_merge_findable\nSUMMARY total=26 failed=0\n",
+        "stderr": "[upstream/image-tiff/src/decoder/ifd.rs:723:32] TiffError::LimitsExceeded = LimitsExceeded\n[upstream/image-tiff/src/decoder/ifd.rs:723:32] TiffError::LimitsExceeded = LimitsExceeded\n_TIFFmallocExt: allocation of 120 bytes exceeds max_single_mem_alloc 1\nTIFFOpen: allocation limit exceeded: allocation of 120 bytes exceeds max_single_mem_alloc 1\nTIFFSetDirectory: invalid directory 2\nTIFFSetDirectory: invalid directory 2\nTIFFSetDirectory: invalid directory 1\n",
         "checks": [
           {
             "name": "open_options_alloc",
@@ -235,13 +235,13 @@
           },
           {
             "name": "dir_loop_self_open",
-            "status": "FAIL",
-            "detail": "TIFFOpen returned NULL for /home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_to_self.tif"
+            "status": "PASS",
+            "detail": ""
           },
           {
             "name": "dir_loop_self_read",
-            "status": "FAIL",
-            "detail": "TIFFOpen returned NULL"
+            "status": "PASS",
+            "detail": ""
           },
           {
             "name": "dir_custom_offsets",
@@ -321,10 +321,10 @@
         ],
         "summary": {
           "total": 26,
-          "passed": 24,
-          "failed": 2
+          "passed": 26,
+          "failed": 0
         },
-        "passed": false
+        "passed": true
       }
     }
   },
@@ -336,28 +336,15 @@
     },
     "rust": {
       "total": 26,
-      "passed": 24,
-      "failed": 2
+      "passed": 26,
+      "failed": 0
     },
     "raw_decode": {
       "system_passed": true,
       "rust_passed": false
     },
     "divergences": [
-      {
-        "name": "dir_loop_self_open",
-        "system": "PASS",
-        "system_detail": "",
-        "rust": "FAIL",
-        "rust_detail": "TIFFOpen returned NULL for /home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_to_self.tif"
-      },
-      {
-        "name": "dir_loop_self_read",
-        "system": "PASS",
-        "system_detail": "",
-        "rust": "FAIL",
-        "rust_detail": "TIFFOpen returned NULL"
-      }
+
     ]
   }
 }

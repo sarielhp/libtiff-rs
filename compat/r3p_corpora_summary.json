@@ -15,9 +15,8 @@
     "libtiffpic_count": 61,
     "libtiffpic_pillow": {
       "both_failed": 28,
-      "identical": 28,
-      "pixel_mismatch": 4,
-      "behavior_mismatch": 1
+      "identical": 30,
+      "pixel_mismatch": 3
     }
   },
   "pocs": [
@@ -1466,22 +1465,12 @@
     },
     {
       "file": "quad-tile.tif",
-      "status": "behavior_mismatch",
-      "sys": {
-        "ok": true,
-        "mode": "RGB",
-        "size": [
-          512,
-          384
-        ],
-        "n_frames": 1,
-        "ntags": 17,
-        "md5": "5cba29eef66238f2092900afdcf6ca6a"
-      },
-      "rust": {
-        "ok": false,
-        "error": "OSError: decoder error -2"
-      }
+      "status": "identical",
+      "mode": "RGB",
+      "size": [
+        512,
+        384
+      ]
     },
     {
       "file": "smallliz.tif",
@@ -1516,8 +1505,7 @@
     },
     {
       "file": "ycbcr-cat.tif",
-      "status": "pixel_mismatch",
-      "max_abs_diff": 255,
+      "status": "identical",
       "mode": "RGB",
       "size": [
         250,

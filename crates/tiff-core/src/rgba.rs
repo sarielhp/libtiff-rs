@@ -88,6 +88,16 @@ pub fn rgba_image_ok<R: Read + Seek>(doc: &TiffDocument<R>) -> Result<(), String
                 return Err(format!("YCbCr image with {spp} samples per pixel"));
             }
         }
+        32844 => {
+            if spp == 0 {
+                return Err("LogL image with no samples".to_string());
+            }
+        }
+        32845 => {
+            if spp < 3 {
+                return Err(format!("LogLuv image with {spp} samples per pixel"));
+            }
+        }
         other => return Err(format!("unsupported photometric interpretation {other}")),
     }
     Ok(())
@@ -113,7 +123,7 @@ impl Ctx {
         let info = doc.info();
         let photometric = info.photometric.unwrap_or(1);
         let color_channels = match photometric {
-            2 | 6 => 3,
+            2 | 6 | 32845 => 3,
             5 => 4,
             _ => 1,
         };
@@ -402,6 +412,24 @@ fn convert_pixel(ctx: &Ctx, samples: &[u64]) -> CoreResult<u32> {
             let rgb = tables.convert(y, cb, cr);
             Ok(finish(ctx, rgb))
         }
+        32844 => {
+            let lum = crate::codecs_ext::logl16_to_y(i32::from((get(0) as u16) as i16));
+            let g = if lum <= 0.0 {
+                0
+            } else if lum >= 1.0 {
+                255
+            } else {
+                (256.0 * lum.sqrt()) as u32
+            };
+            Ok(finish(ctx, (g, g, g)))
+        }
+        32845 => {
+            let l16 = (get(0) as u16) as i16;
+            let u15 = (get(1) as u16) as i16;
+            let v15 = (get(2) as u16) as i16;
+            let [r, g, b] = crate::codecs_ext::luv48_to_rgb24(l16, u15, v15);
+            Ok(finish(ctx, (u32::from(r), u32::from(g), u32::from(b))))
+        }
         other => Err(TiffCoreError::Decode(format!(
             "unsupported photometric interpretation {other}"
         ))),
@@ -656,6 +684,106 @@ fn collect_all_samples<R: Read + Seek>(
     Ok(samples)
 }
 
+#[derive(Clone, Copy)]
+struct RgbaWindow {
+    rw: u32,
+    rh: u32,
+    col0: u32,
+    row0: u32,
+    rwmin: u32,
+    rhmin: u32,
+    flip_v: bool,
+    flip_h: bool,
+}
+
+/// Read the image into a caller-supplied `raster` buffer (`rw * rh` pixels),
+/// honouring `col_offset`, `row_offset`, cropping/padding alignment, and
+/// preserving raster elements outside the copied image rectangle.
+#[allow(clippy::too_many_arguments)]
+pub fn read_rgba_raster_oriented<R: Read + Seek>(
+    doc: &mut TiffDocument<R>,
+    raster: &mut [u32],
+    width: u32,
+    height: u32,
+    col_offset: i32,
+    row_offset: i32,
+    orientation: u16,
+    stop_on_error: bool,
+) -> CoreResult<()> {
+    rgba_image_ok(doc).map_err(TiffCoreError::Decode)?;
+    if width == 0 || height == 0 {
+        return Ok(());
+    }
+    let needed = usize::try_from(width)
+        .ok()
+        .and_then(|w| usize::try_from(height).ok().and_then(|h| w.checked_mul(h)))
+        .ok_or_else(|| TiffCoreError::LimitsExceeded("RGBA buffer overflow".to_string()))?;
+    if raster.len() < needed {
+        return Err(TiffCoreError::InsufficientBuffer {
+            needed,
+            provided: raster.len(),
+        });
+    }
+    let info = doc.info().clone();
+    if col_offset < 0
+        || row_offset < 0
+        || (col_offset as u64) >= u64::from(info.width)
+        || (row_offset as u64) >= u64::from(info.height)
+    {
+        return Err(TiffCoreError::InvalidArgument(format!(
+            "RGBA window offset ({col_offset}, {row_offset}) out of bounds for {}x{}",
+            info.width, info.height
+        )));
+    }
+    let col0 = col_offset as u32;
+    let row0 = row_offset as u32;
+    let rwmin = width.min(info.width.saturating_sub(col0));
+    let rhmin = height.min(info.height.saturating_sub(row0));
+    if rwmin == 0 || rhmin == 0 {
+        return Ok(());
+    }
+    let ctx = Ctx::from_doc(doc);
+    let (flip_v, flip_h) = match (orientation_corner(info.orientation), orientation_corner(orientation)) {
+        (Some(file), Some(req)) => (file.0 != req.0, file.1 != req.1),
+        _ => (false, false),
+    };
+    let win = RgbaWindow {
+        rw: width,
+        rh: height,
+        col0,
+        row0,
+        rwmin,
+        rhmin,
+        flip_v,
+        flip_h,
+    };
+    if info.planar_config == 1 {
+        return read_rgba_contig_streaming(doc, &ctx, &info, raster, win, stop_on_error);
+    }
+    let spp = ctx.spp.max(1);
+    let samples = collect_all_samples(doc, stop_on_error)?;
+    let y_base = win.rh - win.rhmin;
+    for rel_y in 0..win.rhmin {
+        let sy = win.row0 + rel_y;
+        let oy = if win.flip_v { win.rh - 1 - rel_y } else { y_base + rel_y };
+        for rel_x in 0..win.rwmin {
+            let sx = win.col0 + rel_x;
+            let ox = if win.flip_h { win.rwmin - 1 - rel_x } else { rel_x };
+            let px = (sy * info.width + sx) as usize;
+            let slice = &samples[px * spp..(px + 1) * spp];
+            match convert_pixel(&ctx, slice) {
+                Ok(v) => raster[(oy * win.rw + ox) as usize] = v,
+                Err(e) => {
+                    if stop_on_error {
+                        return Err(e);
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Read the whole image as packed ABGR `u32`s in the requested
 /// orientation (C `TIFFReadRGBAImageOriented`).  `width`/`height` are the
 /// image dimensions; the returned buffer has `width * height` entries.
@@ -670,53 +798,13 @@ pub fn read_rgba_image_oriented<R: Read + Seek>(
     if width == 0 || height == 0 {
         return Ok(Vec::new());
     }
-    let ctx = Ctx::from_doc(doc);
-    let info = doc.info().clone();
-    let (flip_v, flip_h) = match (orientation_corner(info.orientation), orientation_corner(orientation)) {
-        (Some(file), Some(req)) => (file.0 != req.0, file.1 != req.1),
-        _ => (false, false),
-    };
-    if info.planar_config == 1 {
-        return read_rgba_contig_streaming(doc, &ctx, &info, width, height, flip_v, flip_h, stop_on_error);
-    }
-    let spp = ctx.spp.max(1);
-    let samples = collect_all_samples(doc, stop_on_error)?;
     let out_bytes = u64::from(width)
         .checked_mul(u64::from(height))
         .and_then(|n| n.checked_mul(4))
         .ok_or_else(|| TiffCoreError::LimitsExceeded("RGBA buffer overflow".to_string()))?;
     doc.check_alloc(out_bytes)?;
     let mut out = vec![0u32; width as usize * height as usize];
-    for sy in 0..info.height {
-        let oy = if flip_v {
-            info.height.saturating_sub(1).saturating_sub(sy)
-        } else {
-            sy
-        };
-        if oy >= height {
-            continue;
-        }
-        for sx in 0..info.width {
-            let ox = if flip_h {
-                info.width.saturating_sub(1).saturating_sub(sx)
-            } else {
-                sx
-            };
-            if ox >= width {
-                continue;
-            }
-            let px = (sy * info.width + sx) as usize;
-            let slice = &samples[px * spp..(px + 1) * spp];
-            match convert_pixel(&ctx, slice) {
-                Ok(v) => out[(oy * width + ox) as usize] = v,
-                Err(e) => {
-                    if stop_on_error {
-                        return Err(e);
-                    }
-                }
-            }
-        }
-    }
+    read_rgba_raster_oriented(doc, &mut out, width, height, 0, 0, orientation, stop_on_error)?;
     Ok(out)
 }
 
@@ -725,18 +813,10 @@ fn read_rgba_contig_streaming<R: Read + Seek>(
     doc: &mut TiffDocument<R>,
     ctx: &Ctx,
     info: &crate::decode::DirectoryInfo,
-    width: u32,
-    height: u32,
-    flip_v: bool,
-    flip_h: bool,
+    out: &mut [u32],
+    win: RgbaWindow,
     stop_on_error: bool,
-) -> CoreResult<Vec<u32>> {
-    let out_bytes = u64::from(width)
-        .checked_mul(u64::from(height))
-        .and_then(|n| n.checked_mul(4))
-        .ok_or_else(|| TiffCoreError::LimitsExceeded("RGBA buffer overflow".to_string()))?;
-    doc.check_alloc(out_bytes)?;
-    let mut out = vec![0u32; width as usize * height as usize];
+) -> CoreResult<()> {
     let is_tile = info.is_tiled;
     let nchunks = if is_tile {
         info.tile_offsets.len()
@@ -759,6 +839,10 @@ fn read_rgba_contig_streaming<R: Read + Seek>(
         && info.sample_format_scalar() == 1
         && (!packed_ycbcr || info.compression == 7);
 
+    let x_end = win.col0.saturating_add(win.rwmin);
+    let y_end = win.row0.saturating_add(win.rhmin);
+    let y_base = win.rh - win.rhmin;
+
     for idx in 0..nchunks as u32 {
         let geom = chunk_geom(doc, idx, is_tile)?;
         let (x0, y0) = if is_tile {
@@ -771,6 +855,13 @@ fn read_rgba_contig_streaming<R: Read + Seek>(
         } else {
             (0, idx.saturating_mul(eff))
         };
+        if x0.saturating_add(geom.chunk_w) <= win.col0
+            || x0 >= x_end
+            || y0.saturating_add(geom.chunk_h) <= win.row0
+            || y0 >= y_end
+        {
+            continue;
+        }
         if uint_fast8 {
             let data = match doc.decode_encoded_chunk(idx, is_tile, ChunkMode::RgbaSamples) {
                 Ok(d) => d,
@@ -781,20 +872,7 @@ fn read_rgba_contig_streaming<R: Read + Seek>(
                     continue;
                 }
             };
-            write_chunk_u8(
-                ctx,
-                info,
-                &geom,
-                &data,
-                x0,
-                y0,
-                width,
-                height,
-                flip_v,
-                flip_h,
-                stop_on_error,
-                &mut out,
-            )?;
+            write_chunk_u8(ctx, info, &geom, &data, x0, y0, win, stop_on_error, out)?;
         } else {
             let chunk = match chunk_samples(doc, idx, is_tile) {
                 Ok(c) => c,
@@ -806,27 +884,19 @@ fn read_rgba_contig_streaming<R: Read + Seek>(
                 }
             };
             let spp = geom.spp_chunk.max(1);
-            for cy in 0..geom.chunk_h {
-                let sy = y0 + cy;
-                if sy >= info.height {
-                    break;
-                }
-                let oy = if flip_v { info.height - 1 - sy } else { sy };
-                if oy >= height {
-                    continue;
-                }
-                for cx in 0..geom.chunk_w {
-                    let sx = x0 + cx;
-                    if sx >= info.width {
-                        break;
-                    }
-                    let ox = if flip_h { info.width - 1 - sx } else { sx };
-                    if ox >= width {
-                        continue;
-                    }
+            let cy_start = win.row0.saturating_sub(y0);
+            let cy_end = geom.chunk_h.min(y_end.saturating_sub(y0));
+            let cx_start = win.col0.saturating_sub(x0);
+            let cx_end = geom.chunk_w.min(x_end.saturating_sub(x0));
+            for cy in cy_start..cy_end {
+                let rel_y = (y0 + cy) - win.row0;
+                let oy = if win.flip_v { win.rh - 1 - rel_y } else { y_base + rel_y };
+                for cx in cx_start..cx_end {
+                    let rel_x = (x0 + cx) - win.col0;
+                    let ox = if win.flip_h { win.rwmin - 1 - rel_x } else { rel_x };
                     let base = (cy * geom.chunk_w + cx) as usize * spp;
                     match convert_pixel(ctx, &chunk[base..base + spp]) {
-                        Ok(v) => out[(oy * width + ox) as usize] = v,
+                        Ok(v) => out[(oy * win.rw + ox) as usize] = v,
                         Err(e) => {
                             if stop_on_error {
                                 return Err(e);
@@ -837,7 +907,7 @@ fn read_rgba_contig_streaming<R: Read + Seek>(
             }
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -848,16 +918,19 @@ fn write_chunk_u8(
     data: &[u8],
     x0: u32,
     y0: u32,
-    out_w: u32,
-    out_h: u32,
-    flip_v: bool,
-    flip_h: bool,
+    win: RgbaWindow,
     stop_on_error: bool,
     out: &mut [u32],
 ) -> CoreResult<()> {
     let spp = geom.spp_chunk.max(1);
-    let max_cy = geom.chunk_h.min(info.height.saturating_sub(y0));
-    let max_cx = geom.chunk_w.min(info.width.saturating_sub(x0));
+    let x_end = win.col0.saturating_add(win.rwmin);
+    let y_end = win.row0.saturating_add(win.rhmin);
+    let y_base = win.rh - win.rhmin;
+    let cy_start = win.row0.saturating_sub(y0);
+    let cy_end = geom.chunk_h.min(y_end.saturating_sub(y0));
+    let cx_start = win.col0.saturating_sub(x0);
+    let cx_end = geom.chunk_w.min(x_end.saturating_sub(x0));
+    let _ = info;
     let premul = ctx.has_alpha
         && ctx.extras_first == Some(2)
         && ctx.photometric != 0
@@ -865,43 +938,38 @@ fn write_chunk_u8(
     let fast_rgb = ctx.photometric == 2 && !ctx.has_alpha && spp >= 3;
     let fast_rgba = ctx.photometric == 2 && ctx.has_alpha && !premul && spp >= 4;
 
-    for cy in 0..max_cy {
-        let sy = y0 + cy;
-        let oy = if flip_v { info.height - 1 - sy } else { sy };
-        if oy >= out_h {
-            continue;
-        }
+    for cy in cy_start..cy_end {
+        let rel_y = (y0 + cy) - win.row0;
+        let oy = if win.flip_v { win.rh - 1 - rel_y } else { y_base + rel_y };
         let row_src = (cy * geom.chunk_w) as usize * spp;
-        let row_dst = (oy * out_w) as usize;
-        if fast_rgb && !flip_h && x0 + max_cx <= out_w {
-            let need = row_src + max_cx as usize * spp;
+        let row_dst = (oy * win.rw) as usize;
+        let x_dst_base = (x0 + cx_start - win.col0) as usize;
+        if fast_rgb && !win.flip_h {
+            let need = row_src + cx_end as usize * spp;
             if need <= data.len() {
-                for cx in 0..max_cx as usize {
-                    let s = row_src + cx * spp;
-                    out[row_dst + x0 as usize + cx] =
+                for (i, cx) in (cx_start..cx_end).enumerate() {
+                    let s = row_src + cx as usize * spp;
+                    out[row_dst + x_dst_base + i] =
                         u32::from_le_bytes([data[s], data[s + 1], data[s + 2], 255]);
                 }
                 continue;
             }
         }
-        if fast_rgba && !flip_h && x0 + max_cx <= out_w {
-            let need = row_src + max_cx as usize * spp;
+        if fast_rgba && !win.flip_h {
+            let need = row_src + cx_end as usize * spp;
             if need <= data.len() {
-                for cx in 0..max_cx as usize {
-                    let s = row_src + cx * spp;
-                    out[row_dst + x0 as usize + cx] =
+                for (i, cx) in (cx_start..cx_end).enumerate() {
+                    let s = row_src + cx as usize * spp;
+                    out[row_dst + x_dst_base + i] =
                         u32::from_le_bytes([data[s], data[s + 1], data[s + 2], data[s + 3]]);
                 }
                 continue;
             }
         }
         let mut tmp = [0u64; 8];
-        for cx in 0..max_cx {
-            let sx = x0 + cx;
-            let ox = if flip_h { info.width - 1 - sx } else { sx };
-            if ox >= out_w {
-                continue;
-            }
+        for cx in cx_start..cx_end {
+            let rel_x = (x0 + cx) - win.col0;
+            let ox = if win.flip_h { win.rwmin - 1 - rel_x } else { rel_x };
             let base = row_src + cx as usize * spp;
             let n = spp.min(tmp.len());
             for i in 0..n {
@@ -1097,6 +1165,29 @@ impl<R: Read + Seek> TiffDocument<R> {
     /// Whether the current directory passes the RGBA checks.
     pub fn rgba_image_ok(&self) -> Result<(), String> {
         rgba_image_ok(self)
+    }
+
+    /// Whole-image packed ABGR read in `orientation` (see free function).
+    pub fn read_rgba_raster_oriented(
+        &mut self,
+        raster: &mut [u32],
+        width: u32,
+        height: u32,
+        col_offset: i32,
+        row_offset: i32,
+        orientation: u16,
+        stop_on_error: bool,
+    ) -> CoreResult<()> {
+        read_rgba_raster_oriented(
+            self,
+            raster,
+            width,
+            height,
+            col_offset,
+            row_offset,
+            orientation,
+            stop_on_error,
+        )
     }
 
     /// Whole-image packed ABGR read in `orientation` (see free function).

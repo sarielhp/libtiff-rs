@@ -1,0 +1,115 @@
+{
+  "upstream_tests": [
+    {
+      "name": "rewrite_tag",
+      "passed": true,
+      "exit_code": 0,
+      "tail": ""
+    },
+    {
+      "name": "test_IFD_enlargement",
+      "passed": true,
+      "exit_code": 0,
+      "tail": "TIFFWriteDirectory: invalid value: cannot relocate sub-directory without parent link\nTIFFWriteDirectory: invalid value: cannot relocate sub-directory without parent link\n==== Testing IFD enlargement finished OK. ====\n"
+    },
+    {
+      "name": "test_ifd_loop_detection",
+      "passed": true,
+      "exit_code": 0,
+      "tail": "TIFFWriteDirectory: invalid value: IFD chain contains a cycle\n  ... Loop in 1 IFD ...\nTIFFWriteDirectory: invalid value: IFD chain contains a cycle\n"
+    },
+    {
+      "name": "test_RGBAImage",
+      "passed": true,
+      "exit_code": 0,
+      "tail": "TIFFRGBAImageGet: invalid argument: RGBA window offset (-20, -30) out of bounds for 32x32\n\n==== Testing RGBAImage finished OK. ====\n"
+    },
+    {
+      "name": "defer_strile_loading",
+      "passed": true,
+      "exit_code": 0,
+      "tail": ""
+    },
+    {
+      "name": "testtypes",
+      "passed": true,
+      "exit_code": 0,
+      "tail": ""
+    }
+  ],
+  "upstream_passed": 6,
+  "upstream_total": 6,
+  "codec_cross_oracle": {
+    "passed": true,
+    "system_reads_rust": [
+      "jpeg path=/tmp/sariel/libtiff/r4c_verify/out/jpg_gray.tif ok=1 max_diff=1",
+      "jpeg path=/tmp/sariel/libtiff/r4c_verify/out/jpg_rgb.tif ok=1 max_diff=3",
+      "jpeg path=/tmp/sariel/libtiff/r4c_verify/out/jpg_ycbcr.tif ok=1 max_diff=4",
+      "jpeg path=/tmp/sariel/libtiff/r4c_verify/out/jpg_tile.tif ok=1 max_diff=4",
+      "lossless comp=50001 got=859051c5 exp=859051c5",
+      "lossless comp=2 got=54ab30b5 exp=54ab30b5",
+      "lossless comp=3 got=54ab30b5 exp=54ab30b5",
+      "TIFFReadDirectory: Warning, Sum of Photometric type-related color channels and ExtraSamples doesn't match SamplesPerPixel. Defining non-color channels as ExtraSamples.."
+    ],
+    "rust_reads_rust": [
+      "jpeg path=/tmp/sariel/libtiff/r4c_verify/out/jpg_gray.tif ok=1 max_diff=1",
+      "jpeg path=/tmp/sariel/libtiff/r4c_verify/out/jpg_rgb.tif ok=1 max_diff=3",
+      "jpeg path=/tmp/sariel/libtiff/r4c_verify/out/jpg_ycbcr.tif ok=1 max_diff=4",
+      "jpeg path=/tmp/sariel/libtiff/r4c_verify/out/jpg_tile.tif ok=1 max_diff=4",
+      "lossless comp=50001 got=859051c5 exp=859051c5",
+      "lossless comp=2 got=54ab30b5 exp=54ab30b5",
+      "lossless comp=3 got=54ab30b5 exp=54ab30b5"
+    ]
+  },
+  "corpus_rgba": [
+    {
+      "name": "text.tif",
+      "passed": true,
+      "max_diff": 0,
+      "bytes": 1935360
+    },
+    {
+      "name": "quad-tile.tif",
+      "passed": true,
+      "max_diff": 0,
+      "bytes": 786432
+    },
+    {
+      "name": "fax2d.tif",
+      "passed": true,
+      "max_diff": 0,
+      "bytes": 7478784
+    },
+    {
+      "name": "g3test.tif",
+      "passed": true,
+      "max_diff": 0,
+      "bytes": 7623936
+    },
+    {
+      "name": "off_luv24.tif",
+      "passed": true,
+      "max_diff": 1,
+      "bytes": 299700
+    },
+    {
+      "name": "off_luv32.tif",
+      "passed": true,
+      "max_diff": 1,
+      "bytes": 299700
+    }
+  ],
+  "pillow_roundtrips": {
+    "passed": true,
+    "lines": [
+      "OK tiff_jpeg RGB",
+      "OK tiff_jpeg L",
+      "OK webp RGB",
+      "OK group4 1",
+      "OK group3 1",
+      "OK tiff_deflate RGBA",
+      "OK tiff_lzw RGB"
+    ],
+    "stderr": ""
+  }
+}

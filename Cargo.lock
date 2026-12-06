@@ -208,6 +208,7 @@ dependencies = [
  "fax",
  "flate2",
  "half",
+ "image-webp",
  "tiff",
  "weezl",
  "zstd",

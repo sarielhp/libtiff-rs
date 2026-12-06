@@ -52,12 +52,16 @@ pub struct WrittenDirRecord {
     pub link_pos: u64,
     pub ifd_offset: u64,
     pub next_link_pos: u64,
+    pub slot_end: u64,
+    pub slot_bytes: u64,
     pub next_ifd_offset: u64,
     pub tags: BTreeMap<u32, TagValue>,
     pub strile_offsets: Vec<u64>,
     pub strile_counts: Vec<u64>,
     pub striles_ready: bool,
     pub deferred_striles: bool,
+    pub allow_eof_expand: bool,
+    pub trailing_extent: Option<u64>,
 }
 
 /// Scanned TIFF/BigTIFF header and main-chain directory links.
@@ -66,6 +70,7 @@ pub struct ScannedChain {
     pub mode: WriteOpenMode,
     pub first_link_pos: u64,
     pub entries: Vec<(u64, u64, u64, u64)>, // (link_pos, ifd_offset, next_link_pos, next_ifd_offset)
+    pub has_cycle: bool,
     pub file_len: u64,
 }
 
@@ -106,6 +111,17 @@ pub struct TiffWriteState {
     pub jpeg_quality: i32,
     /// Active SubIFD slot patch state when writing SubIFDs after `TIFFTAG_SUBIFD`.
     pub pending_subifds: Option<PendingSubIfds>,
+    /// True if existing IFD chain had a cycle detected on open.
+    pub loop_detected: bool,
+    /// Tracked `(slot_end, slot_bytes)` for standalone custom / EXIF / GPS / SubIFD offsets.
+    pub custom_slots: std::collections::HashMap<u64, (u64, u64)>,
+    /// Offset of custom directory loaded for in-place update (`TIFFReadEXIFDirectory` etc.).
+    pub active_custom_offset: Option<u64>,
+    /// Whether the loaded custom directory reached EOF on load (`td_dirdatasize_read == UINT64_MAX`).
+    pub custom_allow_eof_expand: bool,
+    /// Slot metadata `(off, slot_end, slot_bytes)` when positioned via `TIFFSetSubDirectory`
+    /// on a non-main-chain IFD (in-place overwrite allowed, relocation rejected).
+    pub active_sub_dir: Option<(u64, u64, u64)>,
 }
 
 #[derive(Debug, Clone)]
@@ -154,6 +170,11 @@ impl TiffWriteState {
             zip_quality: 6,
             jpeg_quality: 75,
             pending_subifds: None,
+            loop_detected: false,
+            custom_slots: std::collections::HashMap::new(),
+            active_custom_offset: None,
+            custom_allow_eof_expand: false,
+            active_sub_dir: None,
         })
     }
 
@@ -165,12 +186,16 @@ impl TiffWriteState {
                 link_pos,
                 ifd_offset,
                 next_link_pos,
+                slot_end: next_link_pos,
+                slot_bytes: 0,
                 next_ifd_offset,
                 tags: BTreeMap::new(),
                 strile_offsets: Vec::new(),
                 strile_counts: Vec::new(),
                 striles_ready: false,
                 deferred_striles: false,
+                allow_eof_expand: false,
+                trailing_extent: None,
             })
             .collect();
         let prev_next_ifd_pos = chain
@@ -207,6 +232,11 @@ impl TiffWriteState {
             zip_quality: 6,
             jpeg_quality: 75,
             pending_subifds: None,
+            loop_detected: chain.has_cycle,
+            custom_slots: std::collections::HashMap::new(),
+            active_custom_offset: None,
+            custom_allow_eof_expand: false,
+            active_sub_dir: None,
         }
     }
 
@@ -223,6 +253,9 @@ impl TiffWriteState {
         self.cur_strip_idx = None;
         self.cur_strip_data.clear();
         self.cur_strip_rows_written = 0;
+        self.active_custom_offset = None;
+        self.custom_allow_eof_expand = false;
+        self.active_sub_dir = None;
     }
 }
 
@@ -265,7 +298,7 @@ pub(crate) fn scan_ifd_chain<R: Read + Seek>(reader: &mut R) -> CoreResult<Scann
         (4u64, u64::from(read_u32_endian(&b, be)))
     };
     let mut seen = std::collections::HashSet::new();
-    let (entries, _) =
+    let (entries, _, has_cycle) =
         scan_chain_links(reader, be, bigtiff, first_link_pos, cur_ifd, &mut seen);
     Ok(ScannedChain {
         mode: WriteOpenMode {
@@ -275,13 +308,14 @@ pub(crate) fn scan_ifd_chain<R: Read + Seek>(reader: &mut R) -> CoreResult<Scann
         },
         first_link_pos,
         entries,
+        has_cycle,
         file_len,
     })
 }
 
 /// Walk on-disk IFD `NextIFD` links from `(link_pos, cur_ifd)` without failing
 /// when a corrupt tail link hits EOF; also returns the first unreadable target
-/// offset if walking stopped due to a truncated link/header.
+/// offset and whether a cycle was encountered.
 pub(crate) fn scan_chain_links<R: Read + Seek>(
     reader: &mut R,
     be: bool,
@@ -289,10 +323,15 @@ pub(crate) fn scan_chain_links<R: Read + Seek>(
     mut link_pos: u64,
     mut cur_ifd: u64,
     seen: &mut std::collections::HashSet<u64>,
-) -> (Vec<(u64, u64, u64, u64)>, Option<u64>) {
+) -> (Vec<(u64, u64, u64, u64)>, Option<u64>, bool) {
     let mut entries = Vec::new();
     let mut broken_target = None;
-    while cur_ifd != 0 && seen.insert(cur_ifd) {
+    let mut has_cycle = false;
+    while cur_ifd != 0 {
+        if !seen.insert(cur_ifd) {
+            has_cycle = true;
+            break;
+        }
         if reader.seek(SeekFrom::Start(cur_ifd)).is_err() {
             broken_target = Some(cur_ifd);
             break;
@@ -345,7 +384,7 @@ pub(crate) fn scan_chain_links<R: Read + Seek>(
         link_pos = next_pair.0;
         cur_ifd = next_pair.1;
     }
-    (entries, broken_target)
+    (entries, broken_target, has_cycle)
 }
 
 pub(crate) fn read_link_target<R: Read + Seek>(
@@ -410,6 +449,8 @@ pub(crate) fn encode_chunk(
     info: &DirectoryInfo,
     big_endian: bool,
     zip_quality: i32,
+    jpeg_quality: i32,
+    jpeg_color_mode: i32,
 ) -> CoreResult<Vec<u8>> {
     let compression = info.compression;
     let bps = info.bits_per_sample_scalar();
@@ -431,17 +472,42 @@ pub(crate) fn encode_chunk(
 
     let mut compressed = match compression {
         1 => work,
+        2 => crate::codecs_ext::encode_ccitt_rle(
+            &work,
+            chunk_w.saturating_mul(u32::from(max1(spp_chunk))),
+            chunk_h,
+            bps,
+        )?,
+        3 => crate::codecs_ext::encode_fax3(
+            &work,
+            chunk_w.saturating_mul(u32::from(max1(spp_chunk))),
+            chunk_h,
+            bps,
+        )?,
         32773 => encode_packbits(&work, row_len),
         5 => encode_lzw_msb(&work)?,
         8 | 32946 => encode_deflate(&work, zip_quality)?,
         50000 => zstd::stream::encode_all(work.as_slice(), 3)
             .map_err(|e| TiffCoreError::Decode(format!("zstd encode failed: {e}")))?,
+        50001 => crate::codecs_ext::encode_webp(&work, chunk_w, chunk_h, max1(spp_chunk), bps)?,
         4 => encode_fax4(
             &work,
             chunk_w.saturating_mul(u32::from(max1(spp_chunk))),
             chunk_h,
             bps,
         )?,
+        7 => {
+            let convert_rgb_to_ycbcr = info.photometric == Some(6) && jpeg_color_mode == 1;
+            crate::jpeg_encode::encode_jpeg(
+                &work,
+                chunk_w,
+                chunk_h,
+                max1(spp_chunk),
+                bps,
+                jpeg_quality,
+                convert_rgb_to_ycbcr,
+            )?
+        }
         other => return Err(TiffCoreError::UnsupportedCompression(other)),
     };
 
@@ -634,8 +700,161 @@ fn encode_fax4(
     Ok(writer.finish())
 }
 
-/// Serialize a tag map into external value blocks + an IFD block at EOF,
-/// returning `(ifd_offset, next_link_pos, subifd_slot_offset)`.
+/// Return the TIFF field element size in bytes for IFD slot probing.
+fn tiff_type_byte_len(ty: u16) -> u64 {
+    match ty {
+        1 | 2 | 6 | 7 => 1,
+        3 | 8 => 2,
+        4 | 9 | 11 | 13 => 4,
+        5 | 10 | 12 | 16 | 17 | 18 => 8,
+        _ => 1,
+    }
+}
+
+/// Probe `(slot_end, total_bytes)` for an existing on-disk IFD at `offset`.
+pub(crate) fn probe_ifd_slot<R: Read + Seek>(
+    reader: &mut R,
+    offset: u64,
+    be: bool,
+    bigtiff: bool,
+) -> CoreResult<(u64, u64)> {
+    reader.seek(SeekFrom::Start(offset))?;
+    let inline_cap = if bigtiff { 8u64 } else { 4u64 };
+    let (count, hdr_sz, entry_sz) = if bigtiff {
+        let mut nb = [0u8; 8];
+        reader.read_exact(&mut nb)?;
+        (read_u64_endian(&nb, be), 8u64, 20u64)
+    } else {
+        let mut nb = [0u8; 2];
+        reader.read_exact(&mut nb)?;
+        (u64::from(read_u16_endian(&nb, be)), 2u64, 12u64)
+    };
+    let table_bytes = hdr_sz + count.saturating_mul(entry_sz);
+    let slot_end = offset.saturating_add(table_bytes);
+    let mut external_bytes = 0u64;
+    let mut eb = vec![0u8; entry_sz as usize];
+    for _ in 0..count.min(4096) {
+        reader.read_exact(&mut eb)?;
+        let ty = read_u16_endian(&eb[2..4], be);
+        let cnt = if bigtiff {
+            read_u64_endian(&eb[4..12], be)
+        } else {
+            u64::from(read_u32_endian(&eb[4..8], be))
+        };
+        let byte_len = cnt.saturating_mul(tiff_type_byte_len(ty));
+        if byte_len > inline_cap {
+            external_bytes = external_bytes.saturating_add((byte_len + 1) & !1);
+        }
+    }
+    let next_ptr_sz = if bigtiff { 8u64 } else { 4u64 };
+    Ok((slot_end, table_bytes + next_ptr_sz + external_bytes))
+}
+
+/// Patch the StripOffsets/StripByteCounts or TileOffsets/TileByteCounts entries in an
+/// already-written IFD in-place, appending external strile arrays to EOF without altering
+/// the IFD's `slot_bytes` (for `TIFFForceStrileArrayWriting`).
+pub(crate) fn patch_strile_arrays_in_ifd<W: Read + Write + Seek>(
+    writer: &mut W,
+    state: &mut TiffWriteState,
+    idx: usize,
+    is_tiled: bool,
+) -> CoreResult<()> {
+    let rec = &state.dir_records[idx];
+    let ifd_off = rec.ifd_offset;
+    let be = state.mode.big_endian;
+    let bigtiff = state.mode.bigtiff;
+    let inline_cap = if bigtiff { 8usize } else { 4usize };
+    writer.seek(SeekFrom::Start(ifd_off))?;
+    let count = if bigtiff {
+        let mut nb = [0u8; 8];
+        writer.read_exact(&mut nb)?;
+        read_u64_endian(&nb, be)
+    } else {
+        let mut nb = [0u8; 2];
+        writer.read_exact(&mut nb)?;
+        u64::from(read_u16_endian(&nb, be))
+    };
+    let (offs_tag, cnts_tag) = if is_tiled { (324u16, 325u16) } else { (273u16, 279u16) };
+    let mut entry_positions: Vec<(u16, u64)> = Vec::new();
+    let hdr_sz = if bigtiff { 8u64 } else { 2u64 };
+    let entry_sz = if bigtiff { 20u64 } else { 12u64 };
+    for i in 0..count.min(4096) {
+        let pos = ifd_off + hdr_sz + i * entry_sz;
+        writer.seek(SeekFrom::Start(pos))?;
+        let mut tb = [0u8; 2];
+        writer.read_exact(&mut tb)?;
+        let tag = read_u16_endian(&tb, be);
+        if tag == offs_tag || tag == cnts_tag {
+            entry_positions.push((tag, pos));
+        }
+    }
+    let only_trailing_dir = state.dir_records.len() == 1;
+    for (tag, pos) in entry_positions {
+        let vals = if tag == offs_tag {
+            &state.strile_offsets
+        } else {
+            &state.strile_counts
+        };
+        let Some((ty, cnt, payload)) =
+            encode_tag_payload_with_type(u32::from(tag), &TagValue::U64Slice(vals.clone()), TiffDataType::Any, be, bigtiff)
+        else {
+            continue;
+        };
+        let (is_inline, inline_bytes, val_off) = if payload.len() <= inline_cap {
+            let mut padded = [0u8; 8];
+            padded[..payload.len()].copy_from_slice(&payload);
+            (true, padded, 0u64)
+        } else {
+            if state.append_pos % 2 == 1 {
+                writer.seek(SeekFrom::Start(state.append_pos))?;
+                writer.write_all(&[0])?;
+                state.append_pos += 1;
+            }
+            let off = state.append_pos;
+            writer.seek(SeekFrom::Start(off))?;
+            writer.write_all(&payload)?;
+            state.append_pos += payload.len() as u64;
+            if state.append_pos % 2 == 1 {
+                writer.seek(SeekFrom::Start(state.append_pos))?;
+                writer.write_all(&[0])?;
+                state.append_pos += 1;
+            }
+            (false, [0u8; 8], off)
+        };
+        writer.seek(SeekFrom::Start(pos + 2))?;
+        writer.write_all(&u16_bytes(ty, be))?;
+        if bigtiff {
+            writer.write_all(&u64_bytes(cnt, be))?;
+            if is_inline {
+                writer.write_all(&inline_bytes)?;
+            } else {
+                writer.write_all(&u64_bytes(val_off, be))?;
+            }
+        } else {
+            writer.write_all(&u32_bytes(cnt as u32, be))?;
+            if is_inline {
+                writer.write_all(&inline_bytes[..4])?;
+            } else {
+                writer.write_all(&u32_bytes(val_off as u32, be))?;
+            }
+        }
+    }
+    writer.flush()?;
+    let rec_mut = &mut state.dir_records[idx];
+    rec_mut.strile_offsets = state.strile_offsets.clone();
+    rec_mut.strile_counts = state.strile_counts.clone();
+    rec_mut.striles_ready = state.striles_ready;
+    rec_mut.deferred_striles = false;
+    if only_trailing_dir {
+        rec_mut.allow_eof_expand = true;
+        rec_mut.trailing_extent = Some(state.append_pos);
+    }
+    Ok(())
+}
+
+/// Serialize a tag map contiguously as `[IFD table][external values]` (reusing
+/// `reuse_slot = Some((old_off, old_slot_end, old_slot_bytes))` when the serialized IFD fits).
+#[allow(clippy::too_many_arguments)]
 fn serialize_ifd_block<W: Read + Write + Seek>(
     writer: &mut W,
     state: &mut TiffWriteState,
@@ -643,7 +862,10 @@ fn serialize_ifd_block<W: Read + Write + Seek>(
     registry: &FieldRegistry,
     custom_fields: &[FieldInfo],
     next_ifd: u64,
-) -> CoreResult<(u64, u64, Option<u64>)> {
+    reuse_slot: Option<(u64, u64, u64)>,
+    eof_expand: Option<Option<u64>>,
+    require_in_place: bool,
+) -> CoreResult<(u64, u64, Option<u64>, bool, u64)> {
     let bigtiff = state.mode.bigtiff;
     let be = state.mode.big_endian;
     let inline_cap = if bigtiff { 8usize } else { 4usize };
@@ -665,12 +887,59 @@ fn serialize_ifd_block<W: Read + Write + Seek>(
     }
     entries.sort_by_key(|e| e.0);
 
-    if state.append_pos % 2 == 1 {
-        writer.seek(SeekFrom::Start(state.append_pos))?;
-        writer.write_all(&[0])?;
-        state.append_pos += 1;
+    let count_hdr = if bigtiff { 8u64 } else { 2u64 };
+    let entry_sz = if bigtiff { 20u64 } else { 12u64 };
+    let new_table_bytes = count_hdr + (entries.len() as u64) * entry_sz;
+    let next_ptr_sz = if bigtiff { 8u64 } else { 4u64 };
+    let external_bytes: u64 = entries
+        .iter()
+        .filter(|e| e.3.len() > inline_cap)
+        .map(|e| ((e.3.len() as u64) + 1) & !1)
+        .sum();
+    let total_bytes = new_table_bytes + next_ptr_sz + external_bytes;
+    let at_eof = !require_in_place
+        && eof_expand.is_some()
+        && reuse_slot.is_some_and(|(old_off, slot_end, old_total)| {
+            let block_at_eof = old_off > 0
+                && slot_end > old_off
+                && ((old_total > 0 && old_off + old_total == state.append_pos)
+                    || (old_total == 0 && slot_end + next_ptr_sz == state.append_pos));
+            let trailing_ok = eof_expand
+                .flatten()
+                .is_some_and(|ext| ext == state.append_pos);
+            block_at_eof || trailing_ok
+        });
+    let reused_off = reuse_slot
+        .filter(|&(old_off, slot_end, old_total)| {
+            old_off > 0
+                && (at_eof
+                    || (slot_end > old_off
+                        && new_table_bytes <= slot_end - old_off
+                        && (old_total == 0 || total_bytes <= old_total)))
+        })
+        .map(|(old_off, _, _)| old_off);
+    if require_in_place && reused_off.is_none() {
+        return Err(TiffCoreError::InvalidValue(
+            "cannot relocate sub-directory without parent link",
+        ));
     }
 
+    let (ifd_offset, in_place) = match reused_off {
+        Some(off) => (off, true),
+        None => {
+            if state.append_pos % 2 == 1 {
+                writer.seek(SeekFrom::Start(state.append_pos))?;
+                writer.write_all(&[0])?;
+                state.append_pos += 1;
+            }
+            (state.append_pos, false)
+        }
+    };
+
+    let mut ext_cursor = ifd_offset + new_table_bytes + next_ptr_sz;
+    if ext_cursor % 2 == 1 {
+        ext_cursor += 1;
+    }
     let mut encoded_offsets = Vec::with_capacity(entries.len());
     for (_, _, _, payload) in &entries {
         if payload.len() <= inline_cap {
@@ -678,26 +947,22 @@ fn serialize_ifd_block<W: Read + Write + Seek>(
             padded[..payload.len()].copy_from_slice(payload);
             encoded_offsets.push((true, padded, 0u64));
         } else {
-            if state.append_pos % 2 == 1 {
-                writer.seek(SeekFrom::Start(state.append_pos))?;
-                writer.write_all(&[0])?;
-                state.append_pos += 1;
-            }
-            let val_off = state.append_pos;
+            let val_off = ext_cursor;
             writer.seek(SeekFrom::Start(val_off))?;
             writer.write_all(payload)?;
-            state.append_pos += payload.len() as u64;
+            ext_cursor += payload.len() as u64;
+            if ext_cursor % 2 == 1 {
+                writer.write_all(&[0])?;
+                ext_cursor += 1;
+            }
             encoded_offsets.push((false, [0u8; 8], val_off));
         }
     }
-
-    if state.append_pos % 2 == 1 {
-        writer.seek(SeekFrom::Start(state.append_pos))?;
-        writer.write_all(&[0])?;
-        state.append_pos += 1;
+    if !in_place || at_eof {
+        if state.append_pos < ext_cursor {
+            state.append_pos = ext_cursor;
+        }
     }
-
-    let ifd_offset = state.append_pos;
     let mut subifd_slot_offset: Option<u64> = None;
     writer.seek(SeekFrom::Start(ifd_offset))?;
     let next_pos = if bigtiff {
@@ -723,7 +988,9 @@ fn serialize_ifd_block<W: Read + Write + Seek>(
         }
         let np = ifd_offset + 8 + (entries.len() as u64) * 20;
         writer.write_all(&u64_bytes(next_ifd, be))?;
-        state.append_pos = np + 8;
+        if !in_place {
+            state.append_pos = state.append_pos.max(np + 8);
+        }
         np
     } else {
         writer.write_all(&u16_bytes(entries.len() as u16, be))?;
@@ -754,10 +1021,33 @@ fn serialize_ifd_block<W: Read + Write + Seek>(
             TiffCoreError::LimitsExceeded("next IFD offset exceeds 32-bit range".to_string())
         })?;
         writer.write_all(&u32_bytes(next32, be))?;
-        state.append_pos = np + 4;
+        if !in_place {
+            state.append_pos = state.append_pos.max(np + 4);
+        }
         np
     };
-    Ok((ifd_offset, next_pos, subifd_slot_offset))
+    Ok((ifd_offset, next_pos, subifd_slot_offset, in_place, total_bytes))
+}
+
+/// Estimate allocation sizes for an IFD write (`(table_bytes, per_tag_payload_bytes)`)
+/// so `OpenOptions` single/cumulated memory limits apply cleanly to write paths.
+pub(crate) fn estimate_ifd_alloc_sizes(
+    state: &TiffWriteState,
+    info: &DirectoryInfo,
+    geometry: &ImageGeometry,
+) -> (u64, Vec<u64>) {
+    let mut tags = state.tags.clone();
+    ensure_mandatory_tags(&mut tags, state, info, geometry);
+    let bigtiff = state.mode.bigtiff;
+    let be = state.mode.big_endian;
+    let mut payloads = Vec::with_capacity(tags.len());
+    for (&tag_id, val) in &tags {
+        if let Some((_, _, payload)) = encode_tag_payload_with_type(tag_id, val, TiffDataType::Any, be, bigtiff) {
+            payloads.push(payload.len() as u64);
+        }
+    }
+    let table = (payloads.len() as u64).saturating_mul(if bigtiff { 20 } else { 12 });
+    (table, payloads)
 }
 
 /// Serialize the current main directory and update the TIFF IFD chain.
@@ -770,15 +1060,59 @@ pub(crate) fn write_ifd<W: Read + Write + Seek>(
     info: &DirectoryInfo,
     geometry: &ImageGeometry,
     advance_dir: bool,
+    allow_in_place: bool,
 ) -> CoreResult<()> {
     let bigtiff = state.mode.bigtiff;
     let be = state.mode.big_endian;
 
+    if let Some((sub_off, sub_slot_end, sub_slot_bytes)) = state.active_sub_dir {
+        if !allow_in_place {
+            state.dirty = false;
+            state.active_sub_dir = None;
+            return Err(TiffCoreError::InvalidValue(
+                "cannot relocate sub-directory without parent link",
+            ));
+        }
+        let mut tags = state.tags.clone();
+        ensure_mandatory_tags(&mut tags, state, info, geometry);
+        let next_ifd = read_link_target(writer, sub_slot_end, be, bigtiff).unwrap_or(0);
+        let res = serialize_ifd_block(
+            writer,
+            state,
+            &tags,
+            registry,
+            custom_fields,
+            next_ifd,
+            Some((sub_off, sub_slot_end, sub_slot_bytes)),
+            None,
+            true,
+        );
+        let (ifd_offset, _next_pos, _, _, total_bytes) = match res {
+            Ok(v) => v,
+            Err(e) => {
+                state.dirty = false;
+                state.active_sub_dir = None;
+                return Err(e);
+            }
+        };
+        writer.flush()?;
+        state.custom_slots.insert(ifd_offset, (sub_slot_end, total_bytes));
+        if advance_dir {
+            state.reset_for_next_dir();
+            state.dir_index = u32::MAX;
+        } else {
+            state.active_sub_dir = Some((ifd_offset, sub_slot_end, total_bytes));
+            state.dirty = false;
+        }
+        return Ok(());
+    }
+
     if let Some(mut sub) = state.pending_subifds.take() {
         let mut tags = state.tags.clone();
         ensure_mandatory_tags(&mut tags, state, info, geometry);
-        let (ifd_offset, _next_pos, _) =
-            serialize_ifd_block(writer, state, &tags, registry, custom_fields, 0)?;
+        let (ifd_offset, next_pos, _, _, total_bytes) =
+            serialize_ifd_block(writer, state, &tags, registry, custom_fields, 0, None, None, false)?;
+        state.custom_slots.insert(ifd_offset, (next_pos, total_bytes));
         let stride = if bigtiff { 8u64 } else { 4u64 };
         let patch_pos = sub.slot_file_offset + (sub.written as u64) * stride;
         write_link(writer, patch_pos, ifd_offset, be, bigtiff)?;
@@ -803,36 +1137,74 @@ pub(crate) fn write_ifd<W: Read + Write + Seek>(
         return Ok(());
     }
 
-    let (cur_link, preserved_next, existing_idx) = if let Some(idx) = state.active_existing_dir {
-        let rec = &state.dir_records[idx];
-        (rec.link_pos, rec.next_ifd_offset, Some(idx))
-    } else if let Some(old_link) = state.flushed_link_pos.take() {
-        (old_link, 0, None)
-    } else {
-        (state.prev_next_ifd_pos, 0, None)
-    };
+    let (cur_link, preserved_next, existing_idx, reuse_slot, eof_expand, prev_allow_eof) =
+        if let Some(idx) = state.active_existing_dir {
+            let rec = &state.dir_records[idx];
+            let reuse = allow_in_place.then_some((rec.ifd_offset, rec.slot_end, rec.slot_bytes));
+            let expand = (rec.allow_eof_expand && allow_in_place).then_some(rec.trailing_extent);
+            (
+                rec.link_pos,
+                rec.next_ifd_offset,
+                Some(idx),
+                reuse,
+                expand,
+                rec.allow_eof_expand,
+            )
+        } else if let Some(old_link) = state.flushed_link_pos.take() {
+            (old_link, 0, None, None, None, false)
+        } else {
+            (state.prev_next_ifd_pos, 0, None, None, None, false)
+        };
 
     let mut tags = state.tags.clone();
     ensure_mandatory_tags(&mut tags, state, info, geometry);
 
-    let (ifd_offset, next_pos, subifd_slot_opt) =
-        serialize_ifd_block(writer, state, &tags, registry, custom_fields, preserved_next)?;
-    write_link(writer, cur_link, ifd_offset, be, bigtiff)?;
+    let (ifd_offset, next_pos, subifd_slot_opt, in_place, total_bytes) = serialize_ifd_block(
+        writer,
+        state,
+        &tags,
+        registry,
+        custom_fields,
+        preserved_next,
+        reuse_slot,
+        eof_expand,
+        false,
+    )?;
+    if !in_place {
+        write_link(writer, cur_link, ifd_offset, be, bigtiff)?;
+    }
     writer.flush()?;
 
+    let slot_end = match existing_idx {
+        Some(idx) if in_place => state.dir_records[idx].slot_end.max(next_pos),
+        _ => next_pos,
+    };
+    state.custom_slots.insert(ifd_offset, (slot_end, total_bytes));
+    let keep_eof_expand = existing_idx.is_some()
+        && advance_dir
+        && in_place
+        && prev_allow_eof
+        && (ifd_offset + total_bytes == state.append_pos);
     let new_rec = WrittenDirRecord {
         link_pos: cur_link,
         ifd_offset,
         next_link_pos: next_pos,
+        slot_end,
+        slot_bytes: total_bytes,
         next_ifd_offset: preserved_next,
         tags: state.tags.clone(),
         strile_offsets: state.strile_offsets.clone(),
         strile_counts: state.strile_counts.clone(),
         striles_ready: state.striles_ready,
         deferred_striles: state.deferred_striles,
+        allow_eof_expand: keep_eof_expand,
+        trailing_extent: None,
     };
 
     let written_dir_idx = if let Some(idx) = existing_idx {
+        if !in_place && idx > 0 {
+            state.dir_records[idx - 1].next_ifd_offset = ifd_offset;
+        }
         state.dir_records[idx] = new_rec;
         if idx + 1 < state.dir_records.len() {
             state.dir_records[idx + 1].link_pos = next_pos;
@@ -886,8 +1258,19 @@ pub(crate) fn write_custom_ifd<W: Read + Write + Seek>(
     custom_fields: &[FieldInfo],
 ) -> CoreResult<u64> {
     let tags = state.tags.clone();
-    let (ifd_offset, _next_pos, _) =
-        serialize_ifd_block(writer, state, &tags, registry, custom_fields, 0)?;
+    let reuse_slot = state.active_custom_offset.map(|off| {
+        let (slot_end, slot_bytes) = state.custom_slots.get(&off).copied().unwrap_or((0, 0));
+        (off, slot_end, slot_bytes)
+    });
+    let eof_expand = (state.custom_allow_eof_expand && reuse_slot.is_some()).then_some(None);
+    let (ifd_offset, next_pos, _, in_place, total_bytes) =
+        serialize_ifd_block(writer, state, &tags, registry, custom_fields, 0, reuse_slot, eof_expand, false)?;
+    let slot_end = if in_place {
+        reuse_slot.map(|r| r.1.max(next_pos)).unwrap_or(next_pos)
+    } else {
+        next_pos
+    };
+    state.custom_slots.insert(ifd_offset, (slot_end, total_bytes));
     writer.flush()?;
     state.reset_for_next_dir();
     state.dir_index = u32::MAX;
@@ -923,11 +1306,19 @@ fn ensure_mandatory_tags(
     if !tags.contains_key(&284) && spp > 1 {
         tags.insert(284, TagValue::U16(info.planar_config));
     }
+    if info.compression == 7 && info.photometric == Some(6) && !tags.contains_key(&530) {
+        tags.insert(530, TagValue::U16Slice(vec![1, 1]));
+    }
 
     let has_tile_dims = tags.contains_key(&322) || tags.contains_key(&323);
+    let defer_dummy = state.deferred_striles && state.strile_offsets.iter().all(|&x| x == 0);
     if has_tile_dims {
-        let expected = geometry.number_of_tiles() as usize;
-        let (offs, cnts) = sized_striles(&state.strile_offsets, &state.strile_counts, expected);
+        let (offs, cnts) = if defer_dummy {
+            (Vec::new(), Vec::new())
+        } else {
+            let expected = geometry.number_of_tiles() as usize;
+            sized_striles(&state.strile_offsets, &state.strile_counts, expected)
+        };
         tags.insert(324, TagValue::U64Slice(offs));
         tags.insert(325, TagValue::U64Slice(cnts));
         tags.remove(&273);
@@ -940,8 +1331,12 @@ fn ensure_mandatory_tags(
             info.rows_per_strip
         };
         tags.entry(278).or_insert(TagValue::U32(rps));
-        let expected = geometry.number_of_strips().max(1) as usize;
-        let (offs, cnts) = sized_striles(&state.strile_offsets, &state.strile_counts, expected);
+        let (offs, cnts) = if defer_dummy {
+            (Vec::new(), Vec::new())
+        } else {
+            let expected = geometry.number_of_strips().max(1) as usize;
+            sized_striles(&state.strile_offsets, &state.strile_counts, expected)
+        };
         tags.insert(273, TagValue::U64Slice(offs));
         tags.insert(279, TagValue::U64Slice(cnts));
         tags.remove(&324);
@@ -970,9 +1365,30 @@ fn encode_tag_payload_with_type(
     bigtiff: bool,
 ) -> Option<(u16, u64, Vec<u8>)> {
 
-    // Strile offsets/counts: use Long unless BigTIFF or any entry exceeds u32::MAX.
+    // Strile offsets/counts: deferred dummy `(0, 0, 0)`, SHORT/LONG when values fit
+    // (matching C libtiff's WriteAsLong4/16 behavior so 2-strip/tile BigTIFF arrays fit inline),
+    // or LONG8 for BigTIFF offsets / > u32::MAX counts.
     if matches!(tag, 273 | 279 | 324 | 325) {
         let vals = val.as_u64_slice().unwrap_or_default();
+        if vals.is_empty() {
+            return Some((0, 0, Vec::new()));
+        }
+        if matches!(tag, 279 | 325) {
+            if vals.iter().all(|&x| x <= u64::from(u16::MAX)) {
+                let mut buf = Vec::with_capacity(vals.len() * 2);
+                for &x in &vals {
+                    buf.extend_from_slice(&u16_bytes(x as u16, be));
+                }
+                return Some((3, vals.len() as u64, buf));
+            }
+            if vals.iter().all(|&x| x <= u64::from(u32::MAX)) {
+                let mut buf = Vec::with_capacity(vals.len() * 4);
+                for &x in &vals {
+                    buf.extend_from_slice(&u32_bytes(x as u32, be));
+                }
+                return Some((4, vals.len() as u64, buf));
+            }
+        }
         if bigtiff || vals.iter().any(|&x| x > u64::from(u32::MAX)) {
             let mut buf = Vec::with_capacity(vals.len() * 8);
             for x in &vals {
