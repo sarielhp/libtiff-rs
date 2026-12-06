@@ -45,11 +45,15 @@ impl FileReader {
         }
     }
 
-    /// Take ownership of a raw descriptor (TIFFFdOpen).
+    /// Attach to a raw descriptor (`TIFFFdOpen`): keep `owned_close` false
+    /// until open succeeds, matching C `TIFFCleanup` on open failure.
     pub(crate) fn from_fd(fd: c_int) -> Self {
-        // SAFETY: the caller hands us an owned, valid fd to take over.
+        // SAFETY: the caller hands us a valid fd; only owned after open succeeds.
         let file = unsafe { File::from_raw_fd(fd) };
-        Self::new(file)
+        Self {
+            file: Some(file),
+            owned_close: false,
+        }
     }
 
     #[allow(dead_code)]
@@ -136,7 +140,7 @@ impl ClientReader {
             map_proc,
             unmap_proc,
             pos: 0,
-            owned_close: true,
+            owned_close: false,
         }
     }
 

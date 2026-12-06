@@ -364,7 +364,7 @@ fn open_common(
 ) -> *mut TiffHandle {
     let self_cell = Arc::new(AtomicUsize::new(0));
     let core_opts = core_options(opts, Arc::clone(&self_cell));
-    let doc = match TiffDocument::open_with_options(reader, core_opts) {
+    let mut doc = match TiffDocument::open_with_options(reader, core_opts) {
         Ok(d) => d,
         Err(e) => {
             let msg = format!("{e}");
@@ -378,6 +378,7 @@ fn open_common(
             return std::ptr::null_mut();
         }
     };
+    doc.inner().set_owned_close(true);
     let extr_error = opts.and_then(|o| o.error_extr);
     let extr_warning = opts.and_then(|o| o.warning_extr);
     let printdir_addr = TIFFPrintDirectory as *const std::ffi::c_void as usize;

@@ -1344,8 +1344,9 @@ impl<R: Read + Seek> TiffDocument<R> {
                     "predictor with packed YCbCr subsampling".to_string(),
                 ));
             }
-            if compression == 5 && raw.len() >= 2 && raw[0] == 0 && raw[1] & 0x1 != 0 {
-                return decode_lzw_lsb(&raw, expected);
+            if compression == 5 {
+                let lsb = raw.len() >= 2 && raw[0] == 0 && raw[1] & 0x1 != 0;
+                return decode_lzw(&raw, expected, lsb);
             }
             return self.synthetic_decode(
                 raw,
@@ -1366,12 +1367,22 @@ impl<R: Read + Seek> TiffDocument<R> {
         if fill_order == 2 && compression != 7 {
             reverse_bits_bytes(&mut raw);
         }
-        // Old-style LZW ("compat") streams pack codes LSB-first; libtiff
-        // detects them by a leading 0x00, odd second byte.  Decode those
-        // directly with weezl's LSB mode (the synthetic decoder only
-        // speaks the standard MSB-first TIFF LZW).
-        if compression == 5 && raw.len() >= 2 && raw[0] == 0 && raw[1] & 0x1 != 0 {
-            let mut buf = decode_lzw_lsb(&raw, expected)?;
+        // Standard TIFF LZW is MSB-first with TIFF size-switch; old-style LZW
+        // ("compat") streams start with 0x00 and an odd second byte (LSB).
+        if compression == 5 {
+            let lsb = raw.len() >= 2 && raw[0] == 0 && raw[1] & 0x1 != 0;
+            let mut buf = decode_lzw(&raw, expected, lsb)?;
+            let sample_format = if self.info.planar_config == 2 {
+                let spp_plane = self.strips_per_plane();
+                let plane = if spp_plane == 0 {
+                    0
+                } else {
+                    chunk_index / spp_plane
+                };
+                self.info.sample_format_at(plane as usize)
+            } else {
+                self.info.sample_format_scalar()
+            };
             postprocess_encoded(
                 &mut buf,
                 chunk_w,
@@ -1379,7 +1390,7 @@ impl<R: Read + Seek> TiffDocument<R> {
                 chunk_h,
                 bps,
                 predictor,
-                self.info.sample_format_scalar(),
+                sample_format,
                 self.big_endian_file,
             )?;
             return Ok(buf);
@@ -1761,18 +1772,24 @@ fn max1(v: u16) -> u16 {
     v.max(1)
 }
 
-/// Decode an old-style (LSB-first) LZW stream with weezl.
-fn decode_lzw_lsb(raw: &[u8], expected: usize) -> CoreResult<Vec<u8>> {
-    let mut dec = weezl::decode::Configuration::new(weezl::BitOrder::Lsb, 8)
-        .with_yield_on_full_buffer(true)
-        .build();
+/// Decode a TIFF LZW stream (standard MSB with TIFF size switch, or old-style LSB).
+fn decode_lzw(raw: &[u8], expected: usize, lsb_compat: bool) -> CoreResult<Vec<u8>> {
+    let mut dec = if lsb_compat {
+        weezl::decode::Configuration::new(weezl::BitOrder::Lsb, 8)
+            .with_yield_on_full_buffer(true)
+            .build()
+    } else {
+        weezl::decode::Configuration::with_tiff_size_switch(weezl::BitOrder::Msb, 8)
+            .with_yield_on_full_buffer(true)
+            .build()
+    };
     let mut out = vec![0u8; expected];
     let mut inpos = 0usize;
     let mut outpos = 0usize;
     loop {
         if inpos >= raw.len() && outpos < expected {
             return Err(TiffCoreError::Decode(
-                "old-style LZW stream ended early".to_string(),
+                "LZW stream ended early".to_string(),
             ));
         }
         let res = dec.decode_bytes(&raw[inpos..], &mut out[outpos..]);
@@ -1780,19 +1797,27 @@ fn decode_lzw_lsb(raw: &[u8], expected: usize) -> CoreResult<Vec<u8>> {
         outpos += res.consumed_out;
         match res.status {
             Ok(weezl::LzwStatus::Done) => break,
-            Ok(_) => {
+            Ok(weezl::LzwStatus::NoProgress) => {
+                if outpos >= expected {
+                    break;
+                }
+                return Err(TiffCoreError::Decode(
+                    "LZW stream made no progress".to_string(),
+                ));
+            }
+            Ok(weezl::LzwStatus::Ok) => {
                 if outpos >= expected {
                     break;
                 }
                 if res.consumed_in == 0 && res.consumed_out == 0 {
                     return Err(TiffCoreError::Decode(
-                        "old-style LZW stream made no progress".to_string(),
+                        "LZW stream made no progress".to_string(),
                     ));
                 }
             }
             Err(e) => {
                 return Err(TiffCoreError::Decode(format!(
-                    "old-style LZW decode failed: {e:?}"
+                    "LZW decode failed: {e:?}"
                 )))
             }
         }

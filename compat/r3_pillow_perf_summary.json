@@ -1,11 +1,11 @@
 {
-  "generated_at": "2026-12-06T16:18:35Z",
+  "generated_at": "2026-12-06T16:41:59Z",
   "environment": {
     "python": "Python 3.14.10",
     "pillow": "13.0.0",
     "system_libtiff": "/usr/lib/x86_64-linux-gnu/libtiff.so.6",
     "preload_lib": "/tmp/sariel/libtiff/libtiff.so.6",
-    "preload_sha256": "18578c1dd706c3399da717aef229ce9ac5460799d672e66ff19cf99d8c27ded9",
+    "preload_sha256": "077029947bee350d833af9d8e160adf3f321fb9138cbec4bede38c785f2f5ac5",
     "time_binary": "/tmp/sariel/libtiff/r3_perf/time",
     "c_bench_flags": "gcc -O2 -I/home/sariel/prog/26/ai/libtiff/include -ltiff"
   },
@@ -3791,49 +3791,49 @@
         "file": "bench_none.tif",
         "pillow": {
           "system": {
-            "median_ms": 7.380940951406956,
+            "median_ms": 4.41137095913291,
             "times_ms": [
-              30.869,
-              12.501,
-              7.296,
-              7.381,
-              7.303
+              28.47,
+              9.82,
+              4.411,
+              4.227,
+              4.232
             ]
           },
           "preload": {
-            "median_ms": 4.681864287704229,
+            "median_ms": 4.758340772241354,
             "times_ms": [
-              28.534,
-              9.892,
-              4.356,
-              4.682,
-              4.651
+              27.073,
+              9.552,
+              4.758,
+              4.274,
+              4.235
             ]
           }
         },
         "c_bench": {
           "system": {
-            "median_ms": 4.308,
+            "median_ms": 4.188,
             "times_ms": [
-              11.678,
-              11.275,
-              4.308,
-              4.095,
-              3.994
+              12.05,
+              10.581,
+              3.975,
+              4.164,
+              4.188
             ],
-            "max_rss_kb": 33412,
+            "max_rss_kb": 33364,
             "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
           },
           "preload": {
-            "median_ms": 31.667,
+            "median_ms": 30.687,
             "times_ms": [
-              30.556,
-              31.227,
-              32.026,
-              31.667,
-              32.4
+              30.605,
+              30.022,
+              30.687,
+              31.628,
+              30.979
             ],
-            "max_rss_kb": 36196,
+            "max_rss_kb": 36272,
             "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
           }
         }
@@ -3842,49 +3842,49 @@
         "file": "bench_lzw.tif",
         "pillow": {
           "system": {
-            "median_ms": 30.136829242110252,
+            "median_ms": 28.59306801110506,
             "times_ms": [
-              54.002,
-              34.976,
-              30.137,
-              29.391,
-              29.492
+              51.327,
+              33.454,
+              28.375,
+              28.593,
+              28.169
             ]
           },
           "preload": {
-            "median_ms": 99.19753577560186,
+            "median_ms": 95.16046522185206,
             "times_ms": [
-              124.162,
-              106.052,
-              99.198,
-              98.657,
-              97.029
+              117.21,
+              100.416,
+              95.008,
+              95.16,
+              95.098
             ]
           }
         },
         "c_bench": {
           "system": {
-            "median_ms": 52.995,
+            "median_ms": 52.302,
             "times_ms": [
-              60.444,
-              59.94,
-              52.995,
-              52.616,
-              52.886
+              60.511,
+              58.845,
+              51.663,
+              51.875,
+              52.302
             ],
-            "max_rss_kb": 37956,
+            "max_rss_kb": 38324,
             "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
           },
           "preload": {
-            "median_ms": 211.079,
+            "median_ms": 208.011,
             "times_ms": [
-              211.079,
-              211.489,
-              210.651,
-              209.74,
-              212.158
+              228.418,
+              208.011,
+              210.461,
+              206.62,
+              205.786
             ],
-            "max_rss_kb": 36452,
+            "max_rss_kb": 36360,
             "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
           }
         }
@@ -3893,49 +3893,49 @@
         "file": "bench_deflate.tif",
         "pillow": {
           "system": {
-            "median_ms": 8.175243623554707,
+            "median_ms": 4.65658213943243,
             "times_ms": [
-              32.429,
-              13.467,
-              7.613,
-              8.175,
-              7.342
+              28.622,
+              10.012,
+              4.657,
+              4.548,
+              4.603
             ]
           },
           "preload": {
-            "median_ms": 4.807299003005028,
+            "median_ms": 5.29150664806366,
             "times_ms": [
-              28.142,
-              10.299,
-              4.807,
-              4.769,
-              4.534
+              26.965,
+              9.749,
+              5.292,
+              4.636,
+              4.601
             ]
           }
         },
         "c_bench": {
           "system": {
-            "median_ms": 3.908,
+            "median_ms": 3.782,
             "times_ms": [
-              11.009,
-              9.789,
-              3.908,
-              3.682,
-              3.405
+              11.332,
+              9.754,
+              3.782,
+              3.714,
+              3.648
             ],
-            "max_rss_kb": 33704,
+            "max_rss_kb": 33596,
             "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
           },
           "preload": {
-            "median_ms": 25.514,
+            "median_ms": 24.28,
             "times_ms": [
-              34.81,
-              25.734,
-              25.514,
-              25.221,
-              25.2
+              32.844,
+              24.28,
+              23.91,
+              23.962,
+              24.884
             ],
-            "max_rss_kb": 36152,
+            "max_rss_kb": 36304,
             "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
           }
         }
@@ -3944,49 +3944,49 @@
         "file": "bench_jpeg_tiled.tif",
         "pillow": {
           "system": {
-            "median_ms": 59.265153016895056,
+            "median_ms": 55.8020262978971,
             "times_ms": [
-              82.519,
-              63.137,
-              59.265,
-              58.788,
-              57.44
+              78.583,
+              60.954,
+              55.589,
+              55.802,
+              55.636
             ]
           },
           "preload": {
-            "median_ms": 70.35639882087708,
+            "median_ms": 70.96947822719812,
             "times_ms": [
-              111.037,
-              75.19,
-              69.44,
-              69.275,
-              70.356
+              109.594,
+              74.214,
+              68.805,
+              70.969,
+              69.023
             ]
           }
         },
         "c_bench": {
           "system": {
-            "median_ms": 110.61,
+            "median_ms": 106.907,
             "times_ms": [
-              119.36,
-              114.394,
-              110.61,
-              110.559,
-              110.526
+              115.145,
+              113.033,
+              106.907,
+              106.84,
+              106.718
             ],
-            "max_rss_kb": 28696,
+            "max_rss_kb": 28584,
             "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
           },
           "preload": {
-            "median_ms": 155.095,
+            "median_ms": 150.873,
             "times_ms": [
-              180.712,
-              154.146,
-              155.095,
-              155.869,
-              153.249
+              177.126,
+              151.364,
+              150.873,
+              150.677,
+              150.837
             ],
-            "max_rss_kb": 36584,
+            "max_rss_kb": 36600,
             "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
           }
         }

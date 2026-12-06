@@ -1,0 +1,1538 @@
+{
+  "summary": {
+    "poc_count": 48,
+    "poc_outcomes": {
+      "system": {
+        "SAFE": 48
+      },
+      "c_asan": {
+        "SAFE": 48
+      },
+      "rust": {
+        "SAFE": 48
+      }
+    },
+    "libtiffpic_count": 61,
+    "libtiffpic_pillow": {
+      "both_failed": 28,
+      "identical": 28,
+      "pixel_mismatch": 4,
+      "behavior_mismatch": 1
+    }
+  },
+  "pocs": [
+    {
+      "name": "000103-libtiff-heapoverflow-writeCroppedImage",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00032-libtiff-memalloc-_TIFFCheckRealloc",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00056-libtiff-nullptr-TIFFReadRawData",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00057-libtiff-memalloc-TIFFReadRawData",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00064-libtiff-fpe-TIFFReadEncodedStrip",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00065-libtiff-fpe-readSeparateTilesIntoBuffer",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00066-libtiff-heapoverflow-TIFFReverseBits",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00067-libtiff-heapoverflow-tiffcp",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00068-libtiff-heapoverflow-_tiffWriteProc",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00068-libtiff-invalidwrite-cpStripToTile",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=1"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00069-libtiff-memalloc-_TIFFmalloc",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00070-libtiff-heapoverflow-horizontalDifference8",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00071-libtiff-heapoverflow-_TIFFmemcpy",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00072-libtiff-assert-readSeparateTilesIntoBuffer",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00073-libtiff-fpe-writeBufferToSeparateTiles",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00074-libtiff-heapoverflow-TIFFFillStrip",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00079-libtiff-heapoverflow-cpSeparateBufToContigBuf",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=1"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00082-libtiff-heap-overflow-cpStripToTile",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=1"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00083-libtiff-fpe-OJPEGDecodeRaw",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00089-libtiff-nullptr-TIFFWriteDirectoryTagTransferfunction",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=1"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00091-libtiff-assert-TIFFWriteDirectoryTagSubifd",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=1"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00092-libtiff-assert-TIFFWriteDirectoryTagCheckedLong8Array",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=1"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00093-libtiff-assert-TIFFWriteDirectoryTagData",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=1"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00094-libtiff-assert-TIFFWriteDirectorySec",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=1"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00095-libtiff-assert-TIFFWriteDirectorySec",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=1"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00099-libtiff-fpe-readSeparateStripsIntoBuffer",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00100-libtiff-heapoverflow-_TIFFFax3fillruns",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00101-libtiff-heapoverflow-combineSeparateSamples16bits",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00102-libtiff-heapoverflow-_TIFFmemcpy",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00103-libtiff-heapoverflow-NeXTDecode",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00104-libtiff-stackoverflow-_TIFFVGetField",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00107-libtiff-heapoverflow-PSDataColorContig",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00108-libtiff-heapoverflow-PSDataBW",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00109-libtiff-heapoverflow-putcontig8bitYCbCr44tile",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00110-libtiff-memcpy-param-overlap-_TIFFmemcpy",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00111-libtiff-invalidread-t2p_writeproc",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00112-libtiff-heapoverflow-_TIFFmemcpy",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00113-libtiff-outside-float",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00114-libtiff-outside-float-tif_dirread",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00115-libtiff-fpe-tif_dirread",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00116-libtiff-outside-unsigned-int-tif_dirwrite",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00117-libtiff-outside-short-tif_dirwrite",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00118-libtiff-outside-unsigned-char-tif_dirwrite",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00119-libtiff-shift-long-tif_jpeg",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00120-libtiff-signintoverflow-tif_jpeg",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00121-libtiff-signintoverflow-tif_read",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    },
+    {
+      "name": "00122-libtiff-nullptr-tif_unix",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=0"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "ok"
+      }
+    },
+    {
+      "name": "00123-libtiff-fpe-JPEGSetupEncode",
+      "system": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      },
+      "c_asan": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "status=1"
+      },
+      "rust": {
+        "ok": true,
+        "kind": "SAFE",
+        "detail": "open_err"
+      }
+    }
+  ],
+  "libtiffpic": [
+    {
+      "file": "caspian.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/caspian.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/caspian.tif'"
+      }
+    },
+    {
+      "file": "cramps-tile.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "OSError: image file is truncated (126 bytes not processed)"
+      },
+      "rust": {
+        "ok": false,
+        "error": "OSError: image file is truncated (126 bytes not processed)"
+      }
+    },
+    {
+      "file": "cramps.tif",
+      "status": "identical",
+      "mode": "L",
+      "size": [
+        800,
+        607
+      ]
+    },
+    {
+      "file": "depth/flower-minisblack-02.tif",
+      "status": "identical",
+      "mode": "L",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-minisblack-04.tif",
+      "status": "identical",
+      "mode": "L",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-minisblack-06.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-minisblack-06.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-minisblack-06.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-minisblack-08.tif",
+      "status": "identical",
+      "mode": "L",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-minisblack-10.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-minisblack-10.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-minisblack-10.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-minisblack-12.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-minisblack-12.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-minisblack-12.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-minisblack-14.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-minisblack-14.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-minisblack-14.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-minisblack-16.tif",
+      "status": "identical",
+      "mode": "I;16B",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-minisblack-24.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-minisblack-24.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-minisblack-24.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-minisblack-32.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-minisblack-32.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-minisblack-32.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-palette-02.tif",
+      "status": "identical",
+      "mode": "P",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-palette-04.tif",
+      "status": "identical",
+      "mode": "P",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-palette-08.tif",
+      "status": "identical",
+      "mode": "P",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-palette-16.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-palette-16.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-palette-16.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-contig-02.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-02.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-02.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-contig-04.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-04.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-04.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-contig-08.tif",
+      "status": "identical",
+      "mode": "RGB",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-rgb-contig-10.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-10.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-10.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-contig-12.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-12.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-12.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-contig-14.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-14.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-14.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-contig-16.tif",
+      "status": "identical",
+      "mode": "RGB",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-rgb-contig-24.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-24.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-24.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-contig-32.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-32.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-contig-32.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-planar-02.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-02.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-02.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-planar-04.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-04.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-04.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-planar-08.tif",
+      "status": "identical",
+      "mode": "RGB",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-rgb-planar-10.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-10.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-10.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-planar-12.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-12.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-12.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-planar-14.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-14.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-14.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-planar-16.tif",
+      "status": "identical",
+      "mode": "RGB",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-rgb-planar-24.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-24.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-24.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-rgb-planar-32.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-32.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/depth/flower-rgb-planar-32.tif'"
+      }
+    },
+    {
+      "file": "depth/flower-separated-contig-08.tif",
+      "status": "identical",
+      "mode": "CMYK",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-separated-contig-16.tif",
+      "status": "identical",
+      "mode": "CMYK",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-separated-planar-08.tif",
+      "status": "identical",
+      "mode": "CMYK",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "depth/flower-separated-planar-16.tif",
+      "status": "identical",
+      "mode": "CMYK",
+      "size": [
+        73,
+        43
+      ]
+    },
+    {
+      "file": "dscf0013.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "OSError: image file is truncated (0 bytes not processed)"
+      },
+      "rust": {
+        "ok": false,
+        "error": "OSError: image file is truncated (0 bytes not processed)"
+      }
+    },
+    {
+      "file": "fax2d.tif",
+      "status": "identical",
+      "mode": "1",
+      "size": [
+        1728,
+        1082
+      ]
+    },
+    {
+      "file": "g3test.tif",
+      "status": "identical",
+      "mode": "1",
+      "size": [
+        1728,
+        1103
+      ]
+    },
+    {
+      "file": "jello.tif",
+      "status": "identical",
+      "mode": "P",
+      "size": [
+        256,
+        192
+      ]
+    },
+    {
+      "file": "jim___ah.tif",
+      "status": "identical",
+      "mode": "1",
+      "size": [
+        664,
+        813
+      ]
+    },
+    {
+      "file": "jim___cg.tif",
+      "status": "identical",
+      "mode": "L",
+      "size": [
+        277,
+        339
+      ]
+    },
+    {
+      "file": "jim___dg.tif",
+      "status": "identical",
+      "mode": "L",
+      "size": [
+        277,
+        339
+      ]
+    },
+    {
+      "file": "jim___gg.tif",
+      "status": "identical",
+      "mode": "L",
+      "size": [
+        277,
+        339
+      ]
+    },
+    {
+      "file": "ladoga.tif",
+      "status": "identical",
+      "mode": "I;16",
+      "size": [
+        158,
+        118
+      ]
+    },
+    {
+      "file": "off_l16.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/off_l16.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/off_l16.tif'"
+      }
+    },
+    {
+      "file": "off_luv24.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/off_luv24.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/off_luv24.tif'"
+      }
+    },
+    {
+      "file": "off_luv32.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/off_luv32.tif'"
+      },
+      "rust": {
+        "ok": false,
+        "error": "UnidentifiedImageError: cannot identify image file '/tmp/sariel/libtiff/r3p_corpora/libtiffpic/off_luv32.tif'"
+      }
+    },
+    {
+      "file": "oxford.tif",
+      "status": "identical",
+      "mode": "RGB",
+      "size": [
+        601,
+        81
+      ]
+    },
+    {
+      "file": "pc260001.tif",
+      "status": "identical",
+      "mode": "RGB",
+      "size": [
+        640,
+        480
+      ]
+    },
+    {
+      "file": "quad-jpeg.tif",
+      "status": "pixel_mismatch",
+      "max_abs_diff": 4,
+      "mode": "RGB",
+      "size": [
+        512,
+        384
+      ]
+    },
+    {
+      "file": "quad-lzw.tif",
+      "status": "identical",
+      "mode": "RGB",
+      "size": [
+        512,
+        384
+      ]
+    },
+    {
+      "file": "quad-tile.tif",
+      "status": "behavior_mismatch",
+      "sys": {
+        "ok": true,
+        "mode": "RGB",
+        "size": [
+          512,
+          384
+        ],
+        "n_frames": 1,
+        "ntags": 17,
+        "md5": "5cba29eef66238f2092900afdcf6ca6a"
+      },
+      "rust": {
+        "ok": false,
+        "error": "OSError: decoder error -2"
+      }
+    },
+    {
+      "file": "smallliz.tif",
+      "status": "pixel_mismatch",
+      "max_abs_diff": 255,
+      "mode": "RGB",
+      "size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "strike.tif",
+      "status": "identical",
+      "mode": "RGBA",
+      "size": [
+        256,
+        200
+      ]
+    },
+    {
+      "file": "text.tif",
+      "status": "both_failed",
+      "sys": {
+        "ok": false,
+        "error": "OSError: decoder error -2"
+      },
+      "rust": {
+        "ok": false,
+        "error": "OSError: decoder error -2"
+      }
+    },
+    {
+      "file": "ycbcr-cat.tif",
+      "status": "pixel_mismatch",
+      "max_abs_diff": 255,
+      "mode": "RGB",
+      "size": [
+        250,
+        325
+      ]
+    },
+    {
+      "file": "zackthecat.tif",
+      "status": "pixel_mismatch",
+      "max_abs_diff": 255,
+      "mode": "RGB",
+      "size": [
+        234,
+        213
+      ]
+    }
+  ]
+}
