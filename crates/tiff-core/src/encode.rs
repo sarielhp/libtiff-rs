@@ -12,38 +12,68 @@ use crate::decode::{
     build_info_from_tags, max1, reverse_bits_bytes, row_bytes, swap_to_host, DirectoryInfo,
 };
 use crate::error::{CoreResult, TiffCoreError};
-use crate::fields::{FieldRegistry, TiffDataType};
+use crate::fields::{FieldInfo, FieldRegistry, TiffDataType};
 use crate::geometry::ImageGeometry;
 use crate::tags::TagValue;
 
-/// Parsed write-open flags from C `"w..."` mode string.
+/// Parsed write-open flags from C `"w..."` / `"a..."` / `"r+"` mode strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WriteOpenMode {
     pub big_endian: bool,
     pub bigtiff: bool,
+    pub defer_striles: bool,
 }
 
 impl WriteOpenMode {
     pub fn parse(mode: &str) -> Self {
         let mut big_endian = cfg!(target_endian = "big");
         let mut bigtiff = false;
+        let mut defer_striles = false;
         for b in mode.bytes() {
             match b {
                 b'b' => big_endian = true,
                 b'l' => big_endian = false,
                 b'8' => bigtiff = true,
+                b'D' => defer_striles = true,
                 _ => {}
             }
         }
-        Self { big_endian, bigtiff }
+        Self {
+            big_endian,
+            bigtiff,
+            defer_striles,
+        }
     }
 }
 
-/// Active directory buffers for a sequentially written TIFF file.
+/// On-disk metadata for a written or loaded main-chain IFD.
+#[derive(Debug, Clone)]
+pub struct WrittenDirRecord {
+    pub link_pos: u64,
+    pub ifd_offset: u64,
+    pub next_link_pos: u64,
+    pub next_ifd_offset: u64,
+    pub tags: BTreeMap<u32, TagValue>,
+    pub strile_offsets: Vec<u64>,
+    pub strile_counts: Vec<u64>,
+    pub striles_ready: bool,
+    pub deferred_striles: bool,
+}
+
+/// Scanned TIFF/BigTIFF header and main-chain directory links.
+#[derive(Debug)]
+pub struct ScannedChain {
+    pub mode: WriteOpenMode,
+    pub first_link_pos: u64,
+    pub entries: Vec<(u64, u64, u64, u64)>, // (link_pos, ifd_offset, next_link_pos, next_ifd_offset)
+    pub file_len: u64,
+}
+
+/// Active directory buffers for a sequentially written / updated TIFF file.
 #[derive(Debug)]
 pub struct TiffWriteState {
     pub mode: WriteOpenMode,
-    /// Offset of the `next_ifd` link field that will receive the next IFD offset.
+    /// Offset of the `next_ifd` link field that will receive the next appended IFD.
     pub prev_next_ifd_pos: u64,
     /// Current EOF append cursor.
     pub append_pos: u64,
@@ -53,8 +83,16 @@ pub struct TiffWriteState {
     pub tags: BTreeMap<u32, TagValue>,
     /// Whether tags or pixel chunks have been written to this directory.
     pub dirty: bool,
-    /// Saved `next_ifd` link offset if the current directory was flushed/rewritten without advancing.
+    /// Saved `next_ifd` link offset if the current new directory was flushed without advancing.
     pub flushed_link_pos: Option<u64>,
+    /// Index into `dir_records` when editing an existing main-chain directory.
+    pub active_existing_dir: Option<usize>,
+    /// History of main-chain directories present on disk.
+    pub dir_records: Vec<WrittenDirRecord>,
+    /// Whether `TIFFDeferStrileArrayWriting` is active for this directory.
+    pub deferred_striles: bool,
+    /// Whether we are building an isolated EXIF/GPS/custom directory.
+    pub custom_mode: bool,
     /// Whether `TIFFSetupStrips` / `TIFFWriteCheck` initialized the strile arrays.
     pub striles_ready: bool,
     pub strile_offsets: Vec<u64>,
@@ -66,6 +104,17 @@ pub struct TiffWriteState {
     /// Codec pseudo-tag controls.
     pub zip_quality: i32,
     pub jpeg_quality: i32,
+    /// Active SubIFD slot patch state when writing SubIFDs after `TIFFTAG_SUBIFD`.
+    pub pending_subifds: Option<PendingSubIfds>,
+}
+
+#[derive(Debug, Clone)]
+pub struct PendingSubIfds {
+    pub parent_idx: usize,
+    pub slot_file_offset: u64,
+    pub total: usize,
+    pub written: usize,
+    pub offsets: Vec<u64>,
 }
 
 impl TiffWriteState {
@@ -88,10 +137,14 @@ impl TiffWriteState {
             mode,
             prev_next_ifd_pos,
             append_pos,
-            dir_index: 0,
+            dir_index: u32::MAX,
             tags: BTreeMap::new(),
             dirty: false,
             flushed_link_pos: None,
+            active_existing_dir: None,
+            dir_records: Vec::new(),
+            deferred_striles: mode.defer_striles,
+            custom_mode: false,
             striles_ready: false,
             strile_offsets: Vec::new(),
             strile_counts: Vec::new(),
@@ -100,13 +153,70 @@ impl TiffWriteState {
             cur_strip_rows_written: 0,
             zip_quality: 6,
             jpeg_quality: 75,
+            pending_subifds: None,
         })
+    }
+
+    pub fn from_scanned(chain: &ScannedChain, start_new_dir: bool) -> Self {
+        let dir_records: Vec<WrittenDirRecord> = chain
+            .entries
+            .iter()
+            .map(|&(link_pos, ifd_offset, next_link_pos, next_ifd_offset)| WrittenDirRecord {
+                link_pos,
+                ifd_offset,
+                next_link_pos,
+                next_ifd_offset,
+                tags: BTreeMap::new(),
+                strile_offsets: Vec::new(),
+                strile_counts: Vec::new(),
+                striles_ready: false,
+                deferred_striles: false,
+            })
+            .collect();
+        let prev_next_ifd_pos = chain
+            .entries
+            .last()
+            .map(|e| e.2)
+            .unwrap_or(chain.first_link_pos);
+        Self {
+            mode: chain.mode,
+            prev_next_ifd_pos,
+            append_pos: chain.file_len,
+            dir_index: if start_new_dir || dir_records.is_empty() {
+                u32::MAX
+            } else {
+                0
+            },
+            tags: BTreeMap::new(),
+            dirty: false,
+            flushed_link_pos: None,
+            active_existing_dir: if !start_new_dir && !dir_records.is_empty() {
+                Some(0)
+            } else {
+                None
+            },
+            dir_records,
+            deferred_striles: chain.mode.defer_striles,
+            custom_mode: false,
+            striles_ready: false,
+            strile_offsets: Vec::new(),
+            strile_counts: Vec::new(),
+            cur_strip_idx: None,
+            cur_strip_data: Vec::new(),
+            cur_strip_rows_written: 0,
+            zip_quality: 6,
+            jpeg_quality: 75,
+            pending_subifds: None,
+        }
     }
 
     pub fn reset_for_next_dir(&mut self) {
         self.tags.clear();
         self.dirty = false;
         self.flushed_link_pos = None;
+        self.active_existing_dir = None;
+        self.deferred_striles = self.mode.defer_striles;
+        self.custom_mode = false;
         self.striles_ready = false;
         self.strile_offsets.clear();
         self.strile_counts.clear();
@@ -114,6 +224,165 @@ impl TiffWriteState {
         self.cur_strip_data.clear();
         self.cur_strip_rows_written = 0;
     }
+}
+
+pub(crate) fn scan_ifd_chain<R: Read + Seek>(reader: &mut R) -> CoreResult<ScannedChain> {
+    let file_len = reader.seek(SeekFrom::End(0))?;
+    reader.seek(SeekFrom::Start(0))?;
+    let mut hdr = [0u8; 4];
+    reader.read_exact(&mut hdr)?;
+    let be = match &hdr[..2] {
+        b"II" => false,
+        b"MM" => true,
+        _ => {
+            return Err(TiffCoreError::InvalidArgument(
+                "not a TIFF file (invalid byte order mark)".to_string(),
+            ))
+        }
+    };
+    let magic = if be {
+        u16::from_be_bytes([hdr[2], hdr[3]])
+    } else {
+        u16::from_le_bytes([hdr[2], hdr[3]])
+    };
+    let bigtiff = match magic {
+        42 => false,
+        43 => true,
+        other => {
+            return Err(TiffCoreError::InvalidArgument(format!(
+                "invalid TIFF version magic {other}"
+            )))
+        }
+    };
+    let (first_link_pos, cur_ifd) = if bigtiff {
+        let mut b = [0u8; 12];
+        reader.read_exact(&mut b)?;
+        let ptr = read_u64_endian(&b[4..12], be);
+        (8u64, ptr)
+    } else {
+        let mut b = [0u8; 4];
+        reader.read_exact(&mut b)?;
+        (4u64, u64::from(read_u32_endian(&b, be)))
+    };
+    let mut seen = std::collections::HashSet::new();
+    let (entries, _) =
+        scan_chain_links(reader, be, bigtiff, first_link_pos, cur_ifd, &mut seen);
+    Ok(ScannedChain {
+        mode: WriteOpenMode {
+            big_endian: be,
+            bigtiff,
+            defer_striles: false,
+        },
+        first_link_pos,
+        entries,
+        file_len,
+    })
+}
+
+/// Walk on-disk IFD `NextIFD` links from `(link_pos, cur_ifd)` without failing
+/// when a corrupt tail link hits EOF; also returns the first unreadable target
+/// offset if walking stopped due to a truncated link/header.
+pub(crate) fn scan_chain_links<R: Read + Seek>(
+    reader: &mut R,
+    be: bool,
+    bigtiff: bool,
+    mut link_pos: u64,
+    mut cur_ifd: u64,
+    seen: &mut std::collections::HashSet<u64>,
+) -> (Vec<(u64, u64, u64, u64)>, Option<u64>) {
+    let mut entries = Vec::new();
+    let mut broken_target = None;
+    while cur_ifd != 0 && seen.insert(cur_ifd) {
+        if reader.seek(SeekFrom::Start(cur_ifd)).is_err() {
+            broken_target = Some(cur_ifd);
+            break;
+        }
+        let next_pair = if bigtiff {
+            let mut nb = [0u8; 8];
+            if reader.read_exact(&mut nb).is_err() {
+                broken_target = Some(cur_ifd);
+                break;
+            }
+            let cnt = read_u64_endian(&nb, be);
+            let Some(mul) = cnt.checked_mul(20) else {
+                broken_target = Some(cur_ifd);
+                break;
+            };
+            let Some(next_pos) = cur_ifd.checked_add(8).and_then(|v| v.checked_add(mul)) else {
+                broken_target = Some(cur_ifd);
+                break;
+            };
+            if reader.seek(SeekFrom::Start(next_pos)).is_err() {
+                broken_target = Some(cur_ifd);
+                break;
+            }
+            let mut pb = [0u8; 8];
+            if reader.read_exact(&mut pb).is_err() {
+                broken_target = Some(cur_ifd);
+                break;
+            }
+            (next_pos, read_u64_endian(&pb, be))
+        } else {
+            let mut nb = [0u8; 2];
+            if reader.read_exact(&mut nb).is_err() {
+                broken_target = Some(cur_ifd);
+                break;
+            }
+            let cnt = u64::from(read_u16_endian(&nb, be));
+            let next_pos = cur_ifd + 2 + cnt * 12;
+            if reader.seek(SeekFrom::Start(next_pos)).is_err() {
+                broken_target = Some(cur_ifd);
+                break;
+            }
+            let mut pb = [0u8; 4];
+            if reader.read_exact(&mut pb).is_err() {
+                broken_target = Some(cur_ifd);
+                break;
+            }
+            (next_pos, u64::from(read_u32_endian(&pb, be)))
+        };
+        entries.push((link_pos, cur_ifd, next_pair.0, next_pair.1));
+        link_pos = next_pair.0;
+        cur_ifd = next_pair.1;
+    }
+    (entries, broken_target)
+}
+
+pub(crate) fn read_link_target<R: Read + Seek>(
+    reader: &mut R,
+    link_pos: u64,
+    be: bool,
+    bigtiff: bool,
+) -> Option<u64> {
+    reader.seek(SeekFrom::Start(link_pos)).ok()?;
+    if bigtiff {
+        let mut pb = [0u8; 8];
+        reader.read_exact(&mut pb).ok()?;
+        Some(read_u64_endian(&pb, be))
+    } else {
+        let mut pb = [0u8; 4];
+        reader.read_exact(&mut pb).ok()?;
+        Some(u64::from(read_u32_endian(&pb, be)))
+    }
+}
+
+pub(crate) fn write_link<W: Write + Seek>(
+    writer: &mut W,
+    link_pos: u64,
+    target: u64,
+    be: bool,
+    bigtiff: bool,
+) -> CoreResult<()> {
+    writer.seek(SeekFrom::Start(link_pos))?;
+    if bigtiff {
+        writer.write_all(&u64_bytes(target, be))?;
+    } else {
+        let off32 = u32::try_from(target).map_err(|_| {
+            TiffCoreError::LimitsExceeded("IFD offset exceeds 32-bit TIFF range".to_string())
+        })?;
+        writer.write_all(&u32_bytes(off32, be))?;
+    }
+    Ok(())
 }
 
 pub(crate) fn write_chunk_at<W: Read + Write + Seek>(
@@ -365,38 +634,37 @@ fn encode_fax4(
     Ok(writer.finish())
 }
 
-/// Serialize the current directory and update the TIFF IFD chain.
-pub(crate) fn write_ifd<W: Read + Write + Seek>(
+/// Serialize a tag map into external value blocks + an IFD block at EOF,
+/// returning `(ifd_offset, next_link_pos, subifd_slot_offset)`.
+fn serialize_ifd_block<W: Read + Write + Seek>(
     writer: &mut W,
     state: &mut TiffWriteState,
+    tags: &BTreeMap<u32, TagValue>,
     registry: &FieldRegistry,
-    info: &DirectoryInfo,
-    geometry: &ImageGeometry,
-    advance_dir: bool,
-) -> CoreResult<()> {
-    if let Some(old_link) = state.flushed_link_pos.take() {
-        state.prev_next_ifd_pos = old_link;
-    }
-    let cur_link = state.prev_next_ifd_pos;
-    let mut tags = state.tags.clone();
-    ensure_mandatory_tags(&mut tags, state, info, geometry);
-
+    custom_fields: &[FieldInfo],
+    next_ifd: u64,
+) -> CoreResult<(u64, u64, Option<u64>)> {
     let bigtiff = state.mode.bigtiff;
     let be = state.mode.big_endian;
     let inline_cap = if bigtiff { 8usize } else { 4usize };
 
     let mut entries: Vec<(u16, u16, u64, Vec<u8>)> = Vec::with_capacity(tags.len());
-    for (&tag_id, val) in &tags {
+    for (&tag_id, val) in tags {
         let Ok(tag_u16) = u16::try_from(tag_id) else {
             continue;
         };
-        if let Some((ty, count, payload)) = encode_tag_payload(tag_id, val, registry, be, bigtiff) {
+        let field_ty = custom_fields
+            .iter()
+            .find(|f| f.tag == tag_id)
+            .or_else(|| registry.field_with_tag(tag_id))
+            .map(|f| f.field_type)
+            .unwrap_or(TiffDataType::Any);
+        if let Some((ty, count, payload)) = encode_tag_payload_with_type(tag_id, val, field_ty, be, bigtiff) {
             entries.push((tag_u16, ty, count, payload));
         }
     }
     entries.sort_by_key(|e| e.0);
 
-    // Align external value block on even offset.
     if state.append_pos % 2 == 1 {
         writer.seek(SeekFrom::Start(state.append_pos))?;
         writer.write_all(&[0])?;
@@ -430,12 +698,20 @@ pub(crate) fn write_ifd<W: Read + Write + Seek>(
     }
 
     let ifd_offset = state.append_pos;
+    let mut subifd_slot_offset: Option<u64> = None;
     writer.seek(SeekFrom::Start(ifd_offset))?;
-    if bigtiff {
+    let next_pos = if bigtiff {
         writer.write_all(&u64_bytes(entries.len() as u64, be))?;
-        for ((tag, ty, count, _), (is_inline, inline_bytes, val_off)) in
-            entries.iter().zip(encoded_offsets.iter())
+        for (i, ((tag, ty, count, _), (is_inline, inline_bytes, val_off))) in
+            entries.iter().zip(encoded_offsets.iter()).enumerate()
         {
+            if *tag == 330 {
+                subifd_slot_offset = Some(if *is_inline {
+                    ifd_offset + 8 + (i as u64) * 20 + 12
+                } else {
+                    *val_off
+                });
+            }
             writer.write_all(&u16_bytes(*tag, be))?;
             writer.write_all(&u16_bytes(*ty, be))?;
             writer.write_all(&u64_bytes(*count, be))?;
@@ -445,20 +721,22 @@ pub(crate) fn write_ifd<W: Read + Write + Seek>(
                 writer.write_all(&u64_bytes(*val_off, be))?;
             }
         }
-        let next_pos = ifd_offset + 8 + (entries.len() as u64) * 20;
-        writer.write_all(&u64_bytes(0, be))?;
-        state.append_pos = next_pos + 8;
-        writer.seek(SeekFrom::Start(state.prev_next_ifd_pos))?;
-        writer.write_all(&u64_bytes(ifd_offset, be))?;
-        state.prev_next_ifd_pos = next_pos;
+        let np = ifd_offset + 8 + (entries.len() as u64) * 20;
+        writer.write_all(&u64_bytes(next_ifd, be))?;
+        state.append_pos = np + 8;
+        np
     } else {
-        let ifd_u32 = u32::try_from(ifd_offset).map_err(|_| {
-            TiffCoreError::LimitsExceeded("IFD offset exceeds 32-bit TIFF range".to_string())
-        })?;
         writer.write_all(&u16_bytes(entries.len() as u16, be))?;
-        for ((tag, ty, count, _), (is_inline, inline_bytes, val_off)) in
-            entries.iter().zip(encoded_offsets.iter())
+        for (i, ((tag, ty, count, _), (is_inline, inline_bytes, val_off))) in
+            entries.iter().zip(encoded_offsets.iter()).enumerate()
         {
+            if *tag == 330 {
+                subifd_slot_offset = Some(if *is_inline {
+                    ifd_offset + 2 + (i as u64) * 12 + 8
+                } else {
+                    *val_off
+                });
+            }
             writer.write_all(&u16_bytes(*tag, be))?;
             writer.write_all(&u16_bytes(*ty, be))?;
             writer.write_all(&u32_bytes(*count as u32, be))?;
@@ -471,22 +749,149 @@ pub(crate) fn write_ifd<W: Read + Write + Seek>(
                 writer.write_all(&u32_bytes(off32, be))?;
             }
         }
-        let next_pos = ifd_offset + 2 + (entries.len() as u64) * 12;
-        writer.write_all(&u32_bytes(0, be))?;
-        state.append_pos = next_pos + 4;
-        writer.seek(SeekFrom::Start(state.prev_next_ifd_pos))?;
-        writer.write_all(&u32_bytes(ifd_u32, be))?;
-        state.prev_next_ifd_pos = next_pos;
+        let np = ifd_offset + 2 + (entries.len() as u64) * 12;
+        let next32 = u32::try_from(next_ifd).map_err(|_| {
+            TiffCoreError::LimitsExceeded("next IFD offset exceeds 32-bit range".to_string())
+        })?;
+        writer.write_all(&u32_bytes(next32, be))?;
+        state.append_pos = np + 4;
+        np
+    };
+    Ok((ifd_offset, next_pos, subifd_slot_offset))
+}
+
+/// Serialize the current main directory and update the TIFF IFD chain.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn write_ifd<W: Read + Write + Seek>(
+    writer: &mut W,
+    state: &mut TiffWriteState,
+    registry: &FieldRegistry,
+    custom_fields: &[FieldInfo],
+    info: &DirectoryInfo,
+    geometry: &ImageGeometry,
+    advance_dir: bool,
+) -> CoreResult<()> {
+    let bigtiff = state.mode.bigtiff;
+    let be = state.mode.big_endian;
+
+    if let Some(mut sub) = state.pending_subifds.take() {
+        let mut tags = state.tags.clone();
+        ensure_mandatory_tags(&mut tags, state, info, geometry);
+        let (ifd_offset, _next_pos, _) =
+            serialize_ifd_block(writer, state, &tags, registry, custom_fields, 0)?;
+        let stride = if bigtiff { 8u64 } else { 4u64 };
+        let patch_pos = sub.slot_file_offset + (sub.written as u64) * stride;
+        write_link(writer, patch_pos, ifd_offset, be, bigtiff)?;
+        writer.flush()?;
+        if sub.written < sub.offsets.len() {
+            sub.offsets[sub.written] = ifd_offset;
+        }
+        if let Some(parent) = state.dir_records.get_mut(sub.parent_idx) {
+            parent.tags.insert(330, TagValue::U64Slice(sub.offsets.clone()));
+        }
+        if advance_dir {
+            sub.written += 1;
+            if sub.written < sub.total {
+                state.pending_subifds = Some(sub);
+            }
+            state.reset_for_next_dir();
+        } else {
+            state.pending_subifds = Some(sub);
+            state.dirty = false;
+        }
+        state.dir_index = 0;
+        return Ok(());
     }
-    writer.flush()?;
-    if advance_dir {
-        state.dir_index = state.dir_index.saturating_add(1);
-        state.reset_for_next_dir();
+
+    let (cur_link, preserved_next, existing_idx) = if let Some(idx) = state.active_existing_dir {
+        let rec = &state.dir_records[idx];
+        (rec.link_pos, rec.next_ifd_offset, Some(idx))
+    } else if let Some(old_link) = state.flushed_link_pos.take() {
+        (old_link, 0, None)
     } else {
+        (state.prev_next_ifd_pos, 0, None)
+    };
+
+    let mut tags = state.tags.clone();
+    ensure_mandatory_tags(&mut tags, state, info, geometry);
+
+    let (ifd_offset, next_pos, subifd_slot_opt) =
+        serialize_ifd_block(writer, state, &tags, registry, custom_fields, preserved_next)?;
+    write_link(writer, cur_link, ifd_offset, be, bigtiff)?;
+    writer.flush()?;
+
+    let new_rec = WrittenDirRecord {
+        link_pos: cur_link,
+        ifd_offset,
+        next_link_pos: next_pos,
+        next_ifd_offset: preserved_next,
+        tags: state.tags.clone(),
+        strile_offsets: state.strile_offsets.clone(),
+        strile_counts: state.strile_counts.clone(),
+        striles_ready: state.striles_ready,
+        deferred_striles: state.deferred_striles,
+    };
+
+    let written_dir_idx = if let Some(idx) = existing_idx {
+        state.dir_records[idx] = new_rec;
+        if idx + 1 < state.dir_records.len() {
+            state.dir_records[idx + 1].link_pos = next_pos;
+        } else {
+            state.prev_next_ifd_pos = next_pos;
+        }
+        idx
+    } else {
+        let idx = state.dir_records.len();
+        if idx > 0 {
+            state.dir_records[idx - 1].next_ifd_offset = ifd_offset;
+        }
+        state.dir_records.push(new_rec);
+        state.prev_next_ifd_pos = next_pos;
+        if !advance_dir {
+            state.active_existing_dir = Some(idx);
+        }
+        idx
+    };
+
+    if advance_dir {
+        if let (Some(slot_off), Some(sub_vals)) =
+            (subifd_slot_opt, tags.get(&330).and_then(TagValue::as_u64_slice))
+        {
+            if existing_idx.is_none() && !sub_vals.is_empty() {
+                state.pending_subifds = Some(PendingSubIfds {
+                    parent_idx: written_dir_idx,
+                    slot_file_offset: slot_off,
+                    total: sub_vals.len(),
+                    written: 0,
+                    offsets: vec![0; sub_vals.len()],
+                });
+            }
+        }
+        state.reset_for_next_dir();
+        state.dir_index = written_dir_idx as u32;
+    } else {
+        state.dir_index = written_dir_idx as u32;
         state.flushed_link_pos = Some(cur_link);
         state.dirty = false;
     }
     Ok(())
+}
+
+/// Serialize a standalone custom / EXIF / GPS directory (no main-chain link
+/// update, no mandatory image tags) and return its file offset.
+pub(crate) fn write_custom_ifd<W: Read + Write + Seek>(
+    writer: &mut W,
+    state: &mut TiffWriteState,
+    registry: &FieldRegistry,
+    custom_fields: &[FieldInfo],
+) -> CoreResult<u64> {
+    let tags = state.tags.clone();
+    let (ifd_offset, _next_pos, _) =
+        serialize_ifd_block(writer, state, &tags, registry, custom_fields, 0)?;
+    writer.flush()?;
+    state.reset_for_next_dir();
+    state.dir_index = u32::MAX;
+    Ok(ifd_offset)
 }
 
 fn ensure_mandatory_tags(
@@ -509,6 +914,9 @@ fn ensure_mandatory_tags(
         }
     }
     tags.entry(259).or_insert(TagValue::U16(info.compression));
+    if tags.contains_key(&256) && tags.contains_key(&257) && !tags.contains_key(&262) {
+        tags.insert(262, TagValue::U16(if spp >= 3 { 2 } else { 1 }));
+    }
     if !tags.contains_key(&277) {
         tags.insert(277, TagValue::U16(spp));
     }
@@ -554,17 +962,13 @@ fn sized_striles(offs: &[u64], cnts: &[u64], n: usize) -> (Vec<u64>, Vec<u64>) {
     (o, c)
 }
 
-fn encode_tag_payload(
+fn encode_tag_payload_with_type(
     tag: u32,
     val: &TagValue,
-    registry: &FieldRegistry,
+    field_ty: TiffDataType,
     be: bool,
     bigtiff: bool,
 ) -> Option<(u16, u64, Vec<u8>)> {
-    let field_ty = registry
-        .field_with_tag(tag)
-        .map(|f| f.field_type)
-        .unwrap_or(TiffDataType::Any);
 
     // Strile offsets/counts: use Long unless BigTIFF or any entry exceeds u32::MAX.
     if matches!(tag, 273 | 279 | 324 | 325) {
@@ -848,6 +1252,21 @@ fn u32_bytes(v: u32, be: bool) -> [u8; 4] {
 
 fn u64_bytes(v: u64, be: bool) -> [u8; 8] {
     if be { v.to_be_bytes() } else { v.to_le_bytes() }
+}
+
+fn read_u16_endian(b: &[u8], be: bool) -> u16 {
+    let a: [u8; 2] = [b[0], b[1]];
+    if be { u16::from_be_bytes(a) } else { u16::from_le_bytes(a) }
+}
+
+fn read_u32_endian(b: &[u8], be: bool) -> u32 {
+    let a: [u8; 4] = [b[0], b[1], b[2], b[3]];
+    if be { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) }
+}
+
+fn read_u64_endian(b: &[u8], be: bool) -> u64 {
+    let a: [u8; 8] = [b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]];
+    if be { u64::from_be_bytes(a) } else { u64::from_le_bytes(a) }
 }
 
 /// Recompute [`DirectoryInfo`], [`ImageGeometry`], and [`crate::tags::IfdTagMap`]

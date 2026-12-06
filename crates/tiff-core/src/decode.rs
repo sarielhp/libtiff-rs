@@ -31,7 +31,8 @@ use tiff::tags::{ByteOrder, IfdPointer};
 
 use crate::codec_query::is_predictor_capable;
 use crate::encode::{
-    encode_chunk, refresh_write_snapshot, write_chunk_at, write_ifd, TiffWriteState, WriteOpenMode,
+    encode_chunk, read_link_target, refresh_write_snapshot, scan_chain_links, scan_ifd_chain,
+    write_chunk_at, write_custom_ifd, write_ifd, write_link, TiffWriteState, WriteOpenMode,
 };
 use crate::error::{CoreResult, OpenOptions, TiffCoreError};
 use crate::fields::{FieldInfo, FieldRegistry, TiffDataType};
@@ -262,6 +263,7 @@ struct CachedStrip {
 #[derive(Debug)]
 enum IoBackend<R: Read + Seek> {
     Read(Decoder<R>),
+    HeaderOnly(Option<R>),
     Write(R),
 }
 
@@ -269,13 +271,40 @@ impl<R: Read + Seek> IoBackend<R> {
     fn inner_mut(&mut self) -> &mut R {
         match self {
             Self::Read(dec) => dec.inner(),
-            Self::Write(w) => w,
+            Self::HeaderOnly(Some(r)) | Self::Write(r) => r,
+            Self::HeaderOnly(None) => unreachable!("header-only reader unavailable"),
         }
     }
 
     fn decoder_mut(&mut self) -> CoreResult<&mut Decoder<R>> {
         match self {
             Self::Read(dec) => Ok(dec),
+            Self::HeaderOnly(slot) => {
+                let mut r = slot.take().ok_or_else(|| {
+                    TiffCoreError::InvalidArgument("header-only reader unavailable".to_string())
+                })?;
+                let empty = match scan_ifd_chain(&mut r) {
+                    Ok(c) => c.entries.is_empty(),
+                    Err(e) => {
+                        *slot = Some(r);
+                        return Err(e);
+                    }
+                };
+                if empty {
+                    *slot = Some(r);
+                    return Err(TiffCoreError::InvalidDirectory(0));
+                }
+                if let Err(e) = r.seek(SeekFrom::Start(0)) {
+                    *slot = Some(r);
+                    return Err(e.into());
+                }
+                let dec = Decoder::new(r)?;
+                *self = Self::Read(dec);
+                match self {
+                    Self::Read(dec) => Ok(dec),
+                    _ => unreachable!(),
+                }
+            }
             Self::Write(_) => Err(TiffCoreError::InvalidArgument(
                 "read operation not supported in write mode".to_string(),
             )),
@@ -307,6 +336,8 @@ pub struct TiffDocument<R: Read + Seek> {
     jpeg_color_mode: i32,
     /// Tags that arrived via `read_custom_directory` field info.
     custom_tags: HashSet<u32>,
+    /// Active custom field definitions while writing a custom/EXIF/GPS directory.
+    active_custom_fields: Vec<FieldInfo>,
 }
 
 impl<R: Read + Seek> TiffDocument<R> {
@@ -357,6 +388,7 @@ impl<R: Read + Seek> TiffDocument<R> {
             bigtiff_file,
             jpeg_color_mode: 0,
             custom_tags: HashSet::new(),
+            active_custom_fields: Vec::new(),
         };
         doc.rebuild_main_snapshot();
         let ifd_alloc = (doc.info.present_tags.len() as u64)
@@ -369,6 +401,75 @@ impl<R: Read + Seek> TiffDocument<R> {
     /// Alias for [`Self::open_with_options`].
     pub fn with_options(reader: R, options: OpenOptions) -> CoreResult<Self> {
         Self::open_with_options(reader, options)
+    }
+
+    /// Open a document reading only its TIFF header without parsing IFD 0 (`"rh"`).
+    pub fn open_header_only_with_options(mut reader: R, options: OpenOptions) -> CoreResult<Self> {
+        reader.seek(SeekFrom::Start(0))?;
+        let mut hdr = [0u8; 8];
+        reader.read_exact(&mut hdr)?;
+        let big_endian_file = match &hdr[..2] {
+            b"II" => false,
+            b"MM" => true,
+            _ => {
+                return Err(TiffCoreError::InvalidArgument(
+                    "not a TIFF file (invalid byte order mark)".to_string(),
+                ))
+            }
+        };
+        let magic = if big_endian_file {
+            u16::from_be_bytes([hdr[2], hdr[3]])
+        } else {
+            u16::from_le_bytes([hdr[2], hdr[3]])
+        };
+        let (bigtiff_file, first_offset) = match magic {
+            42 => {
+                let b4: [u8; 4] = hdr[4..8].try_into().unwrap();
+                let ptr = if big_endian_file {
+                    u32::from_be_bytes(b4)
+                } else {
+                    u32::from_le_bytes(b4)
+                };
+                (false, u64::from(ptr))
+            }
+            43 => {
+                let mut ptr_bytes = [0u8; 8];
+                reader.read_exact(&mut ptr_bytes)?;
+                let ptr = if big_endian_file {
+                    u64::from_be_bytes(ptr_bytes)
+                } else {
+                    u64::from_le_bytes(ptr_bytes)
+                };
+                (true, ptr)
+            }
+            other => {
+                return Err(TiffCoreError::InvalidArgument(format!(
+                    "invalid TIFF version magic {other}"
+                )))
+            }
+        };
+        Ok(TiffDocument {
+            io: IoBackend::HeaderOnly(Some(reader)),
+            write_state: None,
+            options,
+            registry: FieldRegistry::standard(),
+            info: empty_info(0),
+            geometry: ImageGeometry::default(),
+            tag_map: IfdTagMap::new(),
+            values: BTreeMap::new(),
+            main_index: u32::MAX,
+            first_offset,
+            main_offsets: None,
+            mode: DirMode::Main,
+            decoder_matches: false,
+            cumulated_alloc: 0,
+            scanline_cache: None,
+            big_endian_file,
+            bigtiff_file,
+            jpeg_color_mode: 0,
+            custom_tags: HashSet::new(),
+            active_custom_fields: Vec::new(),
+        })
     }
 
     /// The open options this document was created with.
@@ -594,18 +695,37 @@ impl<R: Read + Seek> TiffDocument<R> {
     /// (`TIFFNumberOfDirectories`), following `NextIFD` links with cycle
     /// protection.
     pub fn number_of_directories(&mut self) -> CoreResult<u32> {
+        if let Some(st) = &self.write_state {
+            let base = st.dir_records.len();
+            let (extra, _) = self.scan_write_tail_links();
+            return Ok((base + extra.len()) as u32);
+        }
         Ok(self.ensure_main_offsets()?.len() as u32)
     }
 
     /// Whether the current directory is the last main-chain directory
     /// (`TIFFLastDirectory`).
     pub fn is_last_directory(&self) -> bool {
+        if let Some(st) = &self.write_state {
+            if let Some(idx) = st.active_existing_dir {
+                return idx + 1 >= st.dir_records.len();
+            }
+            return true;
+        }
         self.info.next_offset.is_none()
     }
 
     /// Position on the last main-chain directory (`TIFFLastDirectory` seek helper).
     /// Returns the new current directory index.
     pub fn last_directory(&mut self) -> CoreResult<u32> {
+        if let Some(st) = &self.write_state {
+            if st.dir_records.is_empty() {
+                return Err(TiffCoreError::InvalidDirectory(0));
+            }
+            let last = (st.dir_records.len() - 1) as u32;
+            self.set_directory(last)?;
+            return Ok(last);
+        }
         let offsets = self.ensure_main_offsets()?;
         if offsets.is_empty() {
             return Err(TiffCoreError::InvalidDirectory(0));
@@ -618,12 +738,7 @@ impl<R: Read + Seek> TiffDocument<R> {
     /// Position on main-chain directory `n` (`TIFFSetDirectory`).
     pub fn set_directory(&mut self, n: u32) -> CoreResult<()> {
         if self.is_write_mode() {
-            if let Some(st) = &self.write_state {
-                if n == st.dir_index {
-                    return Ok(());
-                }
-            }
-            return Err(TiffCoreError::InvalidDirectory(n));
+            return self.switch_write_dir(n);
         }
         let offsets = self.ensure_main_offsets()?;
         let Some(&offset) = offsets.get(n as usize) else {
@@ -651,6 +766,187 @@ impl<R: Read + Seek> TiffDocument<R> {
         }
     }
 
+    fn sync_write_snapshot(&mut self) {
+        let Some(state) = &self.write_state else {
+            return;
+        };
+        let (mut info, _geom, tag_map) = refresh_write_snapshot(&state.tags);
+        if state.striles_ready {
+            if info.is_tiled {
+                info.tile_offsets = state.strile_offsets.clone();
+                info.tile_byte_counts = state.strile_counts.clone();
+            } else {
+                info.strip_offsets = state.strile_offsets.clone();
+                info.strip_byte_counts = state.strile_counts.clone();
+            }
+        }
+        self.geometry = info.geometry();
+        self.info = info;
+        self.tag_map = tag_map;
+        self.main_index = state.dir_index;
+    }
+
+    fn scan_write_tail_links(&mut self) -> (Vec<(u64, u64, u64, u64)>, Option<u64>) {
+        let Some(st) = &self.write_state else {
+            return (Vec::new(), None);
+        };
+        let be = st.mode.big_endian;
+        let bigtiff = st.mode.bigtiff;
+        let (link_pos, expected_next) = match st.dir_records.last() {
+            Some(last) => (last.next_link_pos, last.next_ifd_offset),
+            None => (if bigtiff { 8 } else { 4 }, 0),
+        };
+        let seen_set: HashSet<u64> = st.dir_records.iter().map(|r| r.ifd_offset).collect();
+        let IoBackend::Write(ref mut writer) = self.io else {
+            return (Vec::new(), None);
+        };
+        let Some(disk_next) = read_link_target(writer, link_pos, be, bigtiff) else {
+            return (Vec::new(), None);
+        };
+        if disk_next == 0 || disk_next == expected_next {
+            return (Vec::new(), None);
+        }
+        let mut seen = seen_set;
+        scan_chain_links(writer, be, bigtiff, link_pos, disk_next, &mut seen)
+    }
+
+    fn switch_write_dir(&mut self, n: u32) -> CoreResult<()> {
+        let rec_count = self
+            .write_state
+            .as_ref()
+            .map(|st| st.dir_records.len())
+            .ok_or(TiffCoreError::InvalidDirectory(n))?;
+        if (n as usize) >= rec_count {
+            let (extra, broken) = self.scan_write_tail_links();
+            let tail_idx = n as usize - rec_count;
+            let target_off = extra
+                .get(tail_idx)
+                .map(|e| e.1)
+                .or_else(|| (tail_idx == extra.len()).then_some(broken).flatten());
+            if let Some(off) = target_off {
+                let _ = read_ifd_values_at(self.io.inner_mut(), off);
+                self.main_index = u32::MAX;
+                self.info.offset = 0;
+                if let Some(st) = &mut self.write_state {
+                    st.dir_index = u32::MAX;
+                    st.active_existing_dir = None;
+                }
+            }
+            return Err(TiffCoreError::InvalidDirectory(n));
+        }
+        let rec = self.write_state.as_ref().unwrap().dir_records[n as usize].clone();
+        let (values, parsed_ok) = match read_ifd_values_at(self.io.inner_mut(), rec.ifd_offset) {
+            Ok((vals, _next)) => (vals, true),
+            Err(e) => {
+                if rec.tags.is_empty() {
+                    return Err(e);
+                }
+                (BTreeMap::new(), false)
+            }
+        };
+        if parsed_ok || !rec.tags.is_empty() {
+            self.values = values;
+        }
+        let info_read = build_info(
+            &self.values,
+            rec.ifd_offset,
+            (rec.next_ifd_offset != 0).then_some(rec.next_ifd_offset),
+        );
+        if rec.tags.is_empty() {
+            let mut st_tags = BTreeMap::new();
+            let map = build_tag_map(&self.values, &info_read);
+            for (t16, v) in map.iter() {
+                st_tags.insert(u32::from(*t16), v.clone());
+            }
+            if let Some(s) = read_raw_ifd_ascii(
+                self.io.inner_mut(),
+                rec.ifd_offset,
+                self.big_endian_file,
+                self.bigtiff_file,
+                333,
+            ) {
+                st_tags.insert(333, TagValue::Ascii(s));
+            }
+            let raw_u64 = |tag: u32| -> Vec<u64> {
+                self.values
+                    .get(&tag)
+                    .and_then(|v| v.clone().into_u64_vec().ok())
+                    .unwrap_or_default()
+            };
+            let is_tiled = !raw_u64(T_TILEOFFSETS).is_empty()
+                || !raw_u64(T_TILEBYTECOUNTS).is_empty()
+                || st_tags.contains_key(&T_TILEWIDTH);
+            let offs = if is_tiled {
+                raw_u64(T_TILEOFFSETS)
+            } else {
+                raw_u64(T_STRIPOFFSETS)
+            };
+            let cnts = if is_tiled {
+                raw_u64(T_TILEBYTECOUNTS)
+            } else {
+                raw_u64(T_STRIPBYTECOUNTS)
+            };
+            let st = self.write_state.as_mut().unwrap();
+            st.tags = st_tags;
+            st.strile_offsets = offs;
+            st.strile_counts = cnts;
+            st.striles_ready = !st.strile_offsets.is_empty();
+            st.deferred_striles = false;
+            st.dir_records[n as usize].tags = st.tags.clone();
+            st.dir_records[n as usize].strile_offsets = st.strile_offsets.clone();
+            st.dir_records[n as usize].strile_counts = st.strile_counts.clone();
+            st.dir_records[n as usize].striles_ready = st.striles_ready;
+        } else {
+            let st = self.write_state.as_mut().unwrap();
+            st.tags = rec.tags;
+            st.strile_offsets = rec.strile_offsets;
+            st.strile_counts = rec.strile_counts;
+            st.striles_ready = rec.striles_ready;
+            st.deferred_striles = rec.deferred_striles;
+        }
+        let st = self.write_state.as_mut().unwrap();
+        st.active_existing_dir = Some(n as usize);
+        st.dir_index = n;
+        st.dirty = false;
+        st.flushed_link_pos = None;
+        st.custom_mode = false;
+        st.cur_strip_idx = None;
+        st.cur_strip_data.clear();
+        st.cur_strip_rows_written = 0;
+
+        let (mut info, _g, tag_map) = refresh_write_snapshot(&st.tags);
+        if st.striles_ready {
+            if info.is_tiled {
+                info.tile_offsets = st.strile_offsets.clone();
+                info.tile_byte_counts = st.strile_counts.clone();
+            } else {
+                info.strip_offsets = st.strile_offsets.clone();
+                info.strip_byte_counts = st.strile_counts.clone();
+            }
+        } else if !info_read.strip_offsets.is_empty() || !info_read.tile_offsets.is_empty() {
+            info = info_read;
+        }
+        info.offset = rec.ifd_offset;
+        info.next_offset = (rec.next_ifd_offset != 0).then_some(rec.next_ifd_offset);
+        self.geometry = info.geometry();
+        self.info = info;
+        self.tag_map = tag_map;
+        self.main_index = n;
+        self.mode = DirMode::Main;
+        self.scanline_cache = None;
+        self.custom_tags.clear();
+        if parsed_ok {
+            let tags = &self.write_state.as_ref().unwrap().tags;
+            if !tags.contains_key(&T_IMAGEWIDTH) {
+                return Err(TiffCoreError::MissingField(T_IMAGEWIDTH as u16));
+            }
+            if !tags.contains_key(&T_IMAGELENGTH) {
+                return Err(TiffCoreError::MissingField(T_IMAGELENGTH as u16));
+            }
+        }
+        Ok(())
+    }
+
     /// Whether another main-chain directory follows the current one.
     pub fn more_images(&self) -> bool {
         self.info.next_offset.is_some()
@@ -665,7 +961,23 @@ impl<R: Read + Seek> TiffDocument<R> {
 
     /// Advance to the next main-chain directory. See [`Self::read_directory`].
     pub fn next_image(&mut self) -> CoreResult<bool> {
-        if self.is_write_mode() {
+        if matches!(self.mode, DirMode::Custom { .. }) {
+            if let Some(next_off) = self.info.next_offset {
+                self.load_custom_snapshot(next_off, &[])?;
+                self.main_index = self.main_index.saturating_add(1);
+                if let Some(st) = &mut self.write_state {
+                    st.dir_index = self.main_index;
+                }
+                return Ok(true);
+            }
+            return Ok(false);
+        }
+        if let Some(st) = &self.write_state {
+            let next = st.dir_index.saturating_add(1);
+            if (next as usize) < st.dir_records.len() {
+                self.switch_write_dir(next)?;
+                return Ok(true);
+            }
             return Ok(false);
         }
         if !self.decoder_matches {
@@ -708,15 +1020,48 @@ impl<R: Read + Seek> TiffDocument<R> {
     /// directory; other offsets load a lenient custom snapshot.
     pub fn set_sub_directory(&mut self, offset: u64) -> CoreResult<()> {
         if offset == 0 {
+            if let Some(st) = &mut self.write_state {
+                st.active_existing_dir = None;
+                st.flushed_link_pos = None;
+                st.dir_index = u32::MAX;
+                self.main_index = u32::MAX;
+                self.info.offset = 0;
+            }
             return Err(TiffCoreError::InvalidArgument(
                 "TIFFSetSubDirectory: offset 0".to_string(),
             ));
+        }
+        if let Some(st) = &self.write_state {
+            if let Some(pos) = st.dir_records.iter().position(|r| r.ifd_offset == offset) {
+                return self.switch_write_dir(pos as u32);
+            }
+            if let Err(e) = self.load_custom_snapshot(offset, &[]) {
+                self.main_index = u32::MAX;
+                self.info.offset = 0;
+                if let Some(st_mut) = &mut self.write_state {
+                    st_mut.dir_index = u32::MAX;
+                    st_mut.active_existing_dir = None;
+                }
+                return Err(e);
+            }
+            self.main_index = 0;
+            if let Some(st_mut) = &mut self.write_state {
+                st_mut.dir_index = 0;
+                st_mut.active_existing_dir = None;
+            }
+            return Ok(());
         }
         let offsets = self.ensure_main_offsets()?;
         if let Some(pos) = offsets.iter().position(|o| *o == offset) {
             return self.set_directory(pos as u32);
         }
-        self.load_custom_snapshot(offset, &[])
+        if let Err(e) = self.load_custom_snapshot(offset, &[]) {
+            self.main_index = u32::MAX;
+            self.info.offset = 0;
+            return Err(e);
+        }
+        self.main_index = 0;
+        Ok(())
     }
 
     /// Read an EXIF directory at `offset` (`TIFFReadEXIFDirectory`):
@@ -1155,18 +1500,28 @@ impl<R: Read + Seek> TiffDocument<R> {
                 "directory offset 0".to_string(),
             ));
         }
-        let (next_offset, values) = {
-            let decoder = self.io.decoder_mut()?;
-            let dir = decoder.read_directory(IfdPointer(offset))?;
-            let next_offset = dir.next().map(|p| p.0);
-            let mut values: BTreeMap<u32, IfdValue> = BTreeMap::new();
-            let ifd = decoder.read_directory_tags(&dir);
-            for item in ifd.tag_iter() {
-                if let Ok((tag, value)) = item {
-                    values.insert(u32::from(tag.to_u16()), value);
+        let (next_offset, values) = match &mut self.io {
+            IoBackend::Read(decoder) => {
+                let dir = decoder.read_directory(IfdPointer(offset))?;
+                let next_offset = dir.next().map(|p| p.0);
+                let mut values: BTreeMap<u32, IfdValue> = BTreeMap::new();
+                let ifd = decoder.read_directory_tags(&dir);
+                for item in ifd.tag_iter() {
+                    if let Ok((tag, value)) = item {
+                        values.insert(u32::from(tag.to_u16()), value);
+                    }
                 }
+                (next_offset, values)
             }
-            (next_offset, values)
+            IoBackend::Write(rw) | IoBackend::HeaderOnly(Some(rw)) => {
+                let (values, next_offset) = read_ifd_values_at(rw, offset)?;
+                (next_offset, values)
+            }
+            IoBackend::HeaderOnly(None) => {
+                return Err(TiffCoreError::InvalidArgument(
+                    "header-only reader unavailable".to_string(),
+                ));
+            }
         };
         self.values = values;
         self.info = build_info(&self.values, offset, next_offset);
@@ -1180,6 +1535,11 @@ impl<R: Read + Seek> TiffDocument<R> {
             }
         }
         self.mode = DirMode::Custom { offset };
+        self.main_index = 0;
+        if let Some(st) = self.write_state.as_mut() {
+            st.dir_index = 0;
+            st.active_existing_dir = None;
+        }
         self.decoder_matches = false;
         self.jpeg_color_mode = 0;
         self.custom_tags = fields.iter().map(|f| f.tag).collect();
@@ -1649,29 +2009,90 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             bigtiff_file: parsed.bigtiff,
             jpeg_color_mode: 0,
             custom_tags: HashSet::new(),
+            active_custom_fields: Vec::new(),
         };
         doc.sync_write_snapshot();
         Ok(doc)
     }
 
-    fn sync_write_snapshot(&mut self) {
-        let Some(state) = &self.write_state else {
-            return;
-        };
-        let (mut info, _geom, tag_map) = refresh_write_snapshot(&state.tags);
-        if state.striles_ready {
-            if info.is_tiled {
-                info.tile_offsets = state.strile_offsets.clone();
-                info.tile_byte_counts = state.strile_counts.clone();
-            } else {
-                info.strip_offsets = state.strile_offsets.clone();
-                info.strip_byte_counts = state.strile_counts.clone();
-            }
+    /// Open a document in append mode (`"a"`, `"ab"`, `"al"`, `"a8"`).
+    /// Existing files keep prior directories; empty files receive a fresh header.
+    pub fn open_append_with_options(
+        mut writer: R,
+        mode: &str,
+        options: OpenOptions,
+    ) -> CoreResult<Self> {
+        let len = writer.seek(SeekFrom::End(0))?;
+        if len == 0 {
+            return Self::open_write_with_options(writer, mode, options);
         }
-        self.geometry = info.geometry();
-        self.info = info;
-        self.tag_map = tag_map;
-        self.main_index = state.dir_index;
+        let chain = scan_ifd_chain(&mut writer)?;
+        let write_state = TiffWriteState::from_scanned(&chain, true);
+        let dir_idx = write_state.dir_index;
+        let mut doc = TiffDocument {
+            io: IoBackend::Write(writer),
+            write_state: Some(write_state),
+            options,
+            registry: FieldRegistry::standard(),
+            info: empty_info(0),
+            geometry: ImageGeometry::default(),
+            tag_map: IfdTagMap::new(),
+            values: BTreeMap::new(),
+            main_index: dir_idx,
+            first_offset: chain.entries.first().map(|e| e.1).unwrap_or(0),
+            main_offsets: None,
+            mode: DirMode::Main,
+            decoder_matches: false,
+            cumulated_alloc: 0,
+            scanline_cache: None,
+            big_endian_file: chain.mode.big_endian,
+            bigtiff_file: chain.mode.bigtiff,
+            jpeg_color_mode: 0,
+            custom_tags: HashSet::new(),
+            active_custom_fields: Vec::new(),
+        };
+        doc.sync_write_snapshot();
+        Ok(doc)
+    }
+
+    /// Open an existing TIFF for read + update (`"r+"`).
+    pub fn open_update_with_options(
+        mut rw: R,
+        mode: &str,
+        options: OpenOptions,
+    ) -> CoreResult<Self> {
+        let len = rw.seek(SeekFrom::End(0))?;
+        if len == 0 {
+            return Self::open_write_with_options(rw, mode, options);
+        }
+        let chain = scan_ifd_chain(&mut rw)?;
+        let write_state = TiffWriteState::from_scanned(&chain, false);
+        let mut doc = TiffDocument {
+            io: IoBackend::Write(rw),
+            write_state: Some(write_state),
+            options,
+            registry: FieldRegistry::standard(),
+            info: empty_info(0),
+            geometry: ImageGeometry::default(),
+            tag_map: IfdTagMap::new(),
+            values: BTreeMap::new(),
+            main_index: 0,
+            first_offset: chain.entries.first().map(|e| e.1).unwrap_or(0),
+            main_offsets: None,
+            mode: DirMode::Main,
+            decoder_matches: false,
+            cumulated_alloc: 0,
+            scanline_cache: None,
+            big_endian_file: chain.mode.big_endian,
+            bigtiff_file: chain.mode.bigtiff,
+            jpeg_color_mode: 0,
+            custom_tags: HashSet::new(),
+            active_custom_fields: Vec::new(),
+        };
+        if !chain.entries.is_empty() && !mode.contains('h') {
+            doc.switch_write_dir(0)?;
+        }
+        Ok(doc)
     }
 
     fn require_write_state_mut(&mut self, module: &str) -> CoreResult<&mut TiffWriteState> {
@@ -1859,25 +2280,39 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             big_endian,
             zip_quality,
         )?;
-        self.commit_written_chunk(strip, &encoded)?;
+        self.commit_written_chunk(strip, &encoded, false)?;
         Ok(())
     }
 
-    fn commit_written_chunk(&mut self, index: u32, encoded: &[u8]) -> CoreResult<()> {
+    fn commit_written_chunk(
+        &mut self,
+        index: u32,
+        encoded: &[u8],
+        allow_eof_append: bool,
+    ) -> CoreResult<()> {
         let IoBackend::Write(ref mut writer) = self.io else {
             return Err(TiffCoreError::InvalidArgument(
                 "file not opened for writing".to_string(),
             ));
         };
         let state = self.write_state.as_mut().unwrap();
-        let (off, cnt) = write_chunk_at(writer, state, encoded)?;
         let idx = index as usize;
-        if state.strile_offsets.len() <= idx {
-            state.strile_offsets.resize(idx + 1, 0);
-            state.strile_counts.resize(idx + 1, 0);
+        let can_append = allow_eof_append
+            && idx < state.strile_counts.len()
+            && state.strile_counts[idx] > 0
+            && state.strile_offsets[idx] + state.strile_counts[idx] == state.append_pos;
+        if can_append {
+            let (_off, add_cnt) = write_chunk_at(writer, state, encoded)?;
+            state.strile_counts[idx] = state.strile_counts[idx].saturating_add(add_cnt);
+        } else {
+            let (off, cnt) = write_chunk_at(writer, state, encoded)?;
+            if state.strile_offsets.len() <= idx {
+                state.strile_offsets.resize(idx + 1, 0);
+                state.strile_counts.resize(idx + 1, 0);
+            }
+            state.strile_offsets[idx] = off;
+            state.strile_counts[idx] = cnt;
         }
-        state.strile_offsets[idx] = off;
-        state.strile_counts[idx] = cnt;
         state.striles_ready = true;
         state.dirty = true;
         self.sync_write_snapshot();
@@ -1982,7 +2417,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             state.mode.big_endian,
             state.zip_quality,
         )?;
-        self.commit_written_chunk(strip, &encoded)?;
+        self.commit_written_chunk(strip, &encoded, false)?;
         Ok(plain_len)
     }
 
@@ -1993,7 +2428,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
         if strip >= self.geometry.number_of_strips() {
             return Err(TiffCoreError::StripOutOfRange(strip));
         }
-        self.commit_written_chunk(strip, data)?;
+        self.commit_written_chunk(strip, data, true)?;
         Ok(data.len())
     }
 
@@ -2027,7 +2462,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             state.mode.big_endian,
             state.zip_quality,
         )?;
-        self.commit_written_chunk(tile, &encoded)?;
+        self.commit_written_chunk(tile, &encoded, false)?;
         Ok(tile_bytes)
     }
 
@@ -2037,7 +2472,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
         if tile >= self.geometry.number_of_tiles() {
             return Err(TiffCoreError::TileOutOfRange(tile));
         }
-        self.commit_written_chunk(tile, data)?;
+        self.commit_written_chunk(tile, data, true)?;
         Ok(data.len())
     }
 
@@ -2091,13 +2526,22 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
         let info = self.info.clone();
         let geometry = self.geometry.clone();
         let registry = self.registry.clone();
+        let custom_fields = self.active_custom_fields.clone();
         let IoBackend::Write(ref mut writer) = self.io else {
             return Err(TiffCoreError::InvalidArgument(
                 "TIFFRewriteDirectory: file not opened for writing".to_string(),
             ));
         };
         let state = self.write_state.as_mut().unwrap();
-        write_ifd(writer, state, &registry, &info, &geometry, false)?;
+        write_ifd(
+            writer,
+            state,
+            &registry,
+            &custom_fields,
+            &info,
+            &geometry,
+            false,
+        )?;
         self.sync_write_snapshot();
         Ok(())
     }
@@ -2108,11 +2552,16 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
         if self
             .write_state
             .as_ref()
-            .is_some_and(|s| s.flushed_link_pos.is_some() && !s.dirty)
+            .is_some_and(|s| s.flushed_link_pos.is_some() && !s.dirty && s.pending_subifds.is_none())
         {
             let state = self.write_state.as_mut().unwrap();
-            state.dir_index = state.dir_index.saturating_add(1);
+            let written_idx = state
+                .active_existing_dir
+                .unwrap_or_else(|| state.dir_records.len().saturating_sub(1))
+                as u32;
             state.reset_for_next_dir();
+            state.dir_index = written_idx;
+            self.active_custom_fields.clear();
             self.sync_write_snapshot();
             return Ok(());
         }
@@ -2123,14 +2572,180 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
         let info = self.info.clone();
         let geometry = self.geometry.clone();
         let registry = self.registry.clone();
+        let custom_fields = self.active_custom_fields.clone();
         let IoBackend::Write(ref mut writer) = self.io else {
             return Err(TiffCoreError::InvalidArgument(
                 "TIFFWriteDirectory: file not opened for writing".to_string(),
             ));
         };
         let state = self.write_state.as_mut().unwrap();
-        write_ifd(writer, state, &registry, &info, &geometry, true)?;
+        write_ifd(
+            writer,
+            state,
+            &registry,
+            &custom_fields,
+            &info,
+            &geometry,
+            true,
+        )?;
+        self.active_custom_fields.clear();
         self.sync_write_snapshot();
+        Ok(())
+    }
+
+    /// Write current directory without discarding tags (`TIFFCheckpointDirectory`).
+    pub fn checkpoint_directory(&mut self) -> CoreResult<()> {
+        self.rewrite_directory()
+    }
+
+    /// Clear active directory fields and prepare a new empty directory (`TIFFCreateDirectory`).
+    pub fn create_directory(&mut self) -> CoreResult<()> {
+        self.active_custom_fields.clear();
+        self.values.clear();
+        let state = self.require_write_state_mut("TIFFCreateDirectory")?;
+        state.reset_for_next_dir();
+        state.dir_index = u32::MAX;
+        self.mode = DirMode::Main;
+        self.sync_write_snapshot();
+        Ok(())
+    }
+
+    /// Prepare an isolated custom/EXIF/GPS directory (`TIFFCreateCustomDirectory` / EXIF / GPS).
+    pub fn create_custom_directory(&mut self, fields: &[FieldInfo]) -> CoreResult<()> {
+        self.values.clear();
+        self.active_custom_fields = fields.to_vec();
+        let state = self.require_write_state_mut("TIFFCreateCustomDirectory")?;
+        state.reset_for_next_dir();
+        state.custom_mode = true;
+        state.dir_index = u32::MAX;
+        self.sync_write_snapshot();
+        Ok(())
+    }
+
+    /// Serialize an isolated custom/EXIF/GPS directory and return its IFD offset
+    /// (`TIFFWriteCustomDirectory`).
+    pub fn write_custom_directory(&mut self) -> CoreResult<u64> {
+        let registry = self.registry.clone();
+        let custom_fields = self.active_custom_fields.clone();
+        let IoBackend::Write(ref mut writer) = self.io else {
+            return Err(TiffCoreError::InvalidArgument(
+                "TIFFWriteCustomDirectory: file not opened for writing".to_string(),
+            ));
+        };
+        let state = self.write_state.as_mut().unwrap();
+        let offset = write_custom_ifd(writer, state, &registry, &custom_fields)?;
+        self.active_custom_fields.clear();
+        self.sync_write_snapshot();
+        Ok(offset)
+    }
+
+    /// Enable deferred strip/tile offset array writing (`TIFFDeferStrileArrayWriting`).
+    pub fn defer_strile_array_writing(&mut self) -> CoreResult<()> {
+        let state = self.require_write_state_mut("TIFFDeferStrileArrayWriting")?;
+        state.deferred_striles = true;
+        Ok(())
+    }
+
+    /// Force strip/tile arrays to be materialized and persisted (`TIFFForceStrileArrayWriting`).
+    pub fn force_strile_array_writing(&mut self) -> CoreResult<()> {
+        self.flush_data()?;
+        if self.info.width > 0 && self.info.height > 0 {
+            self.setup_strips()?;
+        }
+        {
+            let state = self.require_write_state_mut("TIFFForceStrileArrayWriting")?;
+            state.deferred_striles = false;
+            state.dirty = true;
+        }
+        self.rewrite_directory()
+    }
+
+    /// Switch to directory `n` in write/update mode, flushing pending edits first.
+    pub fn set_directory_rw(&mut self, n: u32) -> CoreResult<()> {
+        if self
+            .write_state
+            .as_ref()
+            .is_some_and(|s| s.dirty && !s.custom_mode)
+        {
+            self.rewrite_directory()?;
+        }
+        self.set_directory(n)
+    }
+
+    /// Advance to the next directory in write/update mode, flushing pending edits first.
+    pub fn next_image_rw(&mut self) -> CoreResult<bool> {
+        if self
+            .write_state
+            .as_ref()
+            .is_some_and(|s| s.dirty && !s.custom_mode)
+        {
+            self.rewrite_directory()?;
+        }
+        self.next_image()
+    }
+
+    /// Seek to the last directory in write/update mode, flushing pending edits first.
+    pub fn last_directory_rw(&mut self) -> CoreResult<u32> {
+        if self
+            .write_state
+            .as_ref()
+            .is_some_and(|s| s.dirty && !s.custom_mode)
+        {
+            self.rewrite_directory()?;
+        }
+        self.last_directory()
+    }
+
+    /// Unlink 1-based directory `dirn` from the main IFD chain (`TIFFUnlinkDirectory`).
+    pub fn unlink_directory(&mut self, dirn: u32) -> CoreResult<()> {
+        if dirn == 0 {
+            return Err(TiffCoreError::InvalidDirectory(0));
+        }
+        if self
+            .write_state
+            .as_ref()
+            .is_some_and(|s| s.dirty && !s.custom_mode)
+        {
+            self.rewrite_directory()?;
+        }
+        let idx = (dirn - 1) as usize;
+        let IoBackend::Write(ref mut writer) = self.io else {
+            return Err(TiffCoreError::InvalidArgument(
+                "TIFFUnlinkDirectory: file not opened for writing".to_string(),
+            ));
+        };
+        let state = self.write_state.as_mut().unwrap();
+        if idx >= state.dir_records.len() {
+            return Err(TiffCoreError::InvalidDirectory(dirn));
+        }
+        let removed = state.dir_records.remove(idx);
+        write_link(
+            writer,
+            removed.link_pos,
+            removed.next_ifd_offset,
+            state.mode.big_endian,
+            state.mode.bigtiff,
+        )?;
+        if idx < state.dir_records.len() {
+            state.dir_records[idx].link_pos = removed.link_pos;
+        } else {
+            state.prev_next_ifd_pos = removed.link_pos;
+        }
+        if idx > 0 {
+            state.dir_records[idx - 1].next_ifd_offset = removed.next_ifd_offset;
+        }
+        writer.flush()?;
+        state.reset_for_next_dir();
+        state.dir_index = u32::MAX;
+        self.values.clear();
+        self.sync_write_snapshot();
+        Ok(())
+    }
+
+    /// Update append write cursor (`TIFFSetWriteOffset`).
+    pub fn set_write_offset(&mut self, off: u64) -> CoreResult<()> {
+        let state = self.require_write_state_mut("TIFFSetWriteOffset")?;
+        state.append_pos = off;
         Ok(())
     }
 
@@ -2140,7 +2755,10 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
         if !self.is_write_mode() {
             return Ok(());
         }
-        let dirty = self.write_state.as_ref().is_some_and(|s| s.dirty);
+        let dirty = self
+            .write_state
+            .as_ref()
+            .is_some_and(|s| s.dirty && !s.custom_mode);
         if dirty {
             self.write_directory()?;
         } else {
@@ -2849,6 +3467,191 @@ fn build_info(
     chop_single_uncompressed_strip(&mut info);
     estimate_rows_per_strip(&mut info, values.contains_key(&T_ROWSPERSTRIP));
     info
+}
+
+fn tiff_type_size(ty: u16) -> Option<u64> {
+    match ty {
+        1 | 2 | 6 | 7 => Some(1),
+        3 | 8 => Some(2),
+        4 | 9 | 11 | 13 => Some(4),
+        5 | 10 | 12 | 16 | 17 | 18 => Some(8),
+        _ => None,
+    }
+}
+
+fn decode_ifd_entry_value(ty: u16, count: usize, raw: &[u8], be: bool) -> Option<IfdValue> {
+    let r16 = |i: usize| -> u16 {
+        let b = [raw[i], raw[i + 1]];
+        if be { u16::from_be_bytes(b) } else { u16::from_le_bytes(b) }
+    };
+    let r32 = |i: usize| -> u32 {
+        let b = [raw[i], raw[i + 1], raw[i + 2], raw[i + 3]];
+        if be { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) }
+    };
+    let r64 = |i: usize| -> u64 {
+        let b = [
+            raw[i], raw[i + 1], raw[i + 2], raw[i + 3],
+            raw[i + 4], raw[i + 5], raw[i + 6], raw[i + 7],
+        ];
+        if be { u64::from_be_bytes(b) } else { u64::from_le_bytes(b) }
+    };
+    if ty == 2 {
+        let trimmed = raw.strip_suffix(&[0]).unwrap_or(raw);
+        let s = trimmed.split(|&b| b == 0).next().unwrap_or(trimmed);
+        return Some(IfdValue::Ascii(String::from_utf8_lossy(s).into_owned()));
+    }
+    let elem = |idx: usize| -> IfdValue {
+        match ty {
+            1 | 7 => IfdValue::Byte(raw[idx]),
+            6 => IfdValue::SignedByte(raw[idx] as i8),
+            3 => IfdValue::Short(r16(idx * 2)),
+            8 => IfdValue::SignedShort(r16(idx * 2) as i16),
+            4 => IfdValue::Unsigned(r32(idx * 4)),
+            9 => IfdValue::Signed(r32(idx * 4) as i32),
+            11 => IfdValue::Float(f32::from_bits(r32(idx * 4))),
+            13 => IfdValue::Ifd(r32(idx * 4)),
+            5 => IfdValue::Rational(r32(idx * 8), r32(idx * 8 + 4)),
+            10 => IfdValue::SRational(r32(idx * 8) as i32, r32(idx * 8 + 4) as i32),
+            12 => IfdValue::Double(f64::from_bits(r64(idx * 8))),
+            16 => IfdValue::UnsignedBig(r64(idx * 8)),
+            17 => IfdValue::SignedBig(r64(idx * 8) as i64),
+            18 => IfdValue::IfdBig(r64(idx * 8)),
+            _ => unreachable!(),
+        }
+    };
+    if count == 1 {
+        Some(elem(0))
+    } else {
+        Some(IfdValue::List((0..count).map(elem).collect()))
+    }
+}
+
+fn read_ifd_values_at<R: Read + Seek>(
+    reader: &mut R,
+    ifd_offset: u64,
+) -> CoreResult<(BTreeMap<u32, IfdValue>, Option<u64>)> {
+    if ifd_offset == 0 {
+        return Err(TiffCoreError::InvalidArgument("directory offset 0".to_string()));
+    }
+    let file_len = reader.seek(SeekFrom::End(0))?;
+    reader.seek(SeekFrom::Start(0))?;
+    let mut hdr = [0u8; 4];
+    reader.read_exact(&mut hdr)?;
+    let be = match &hdr[..2] {
+        b"II" => false,
+        b"MM" => true,
+        _ => return Err(TiffCoreError::InvalidArgument("invalid byte order mark".to_string())),
+    };
+    let version = if be {
+        u16::from_be_bytes([hdr[2], hdr[3]])
+    } else {
+        u16::from_le_bytes([hdr[2], hdr[3]])
+    };
+    let bigtiff = match version {
+        42 => false,
+        43 => true,
+        other => return Err(TiffCoreError::InvalidArgument(format!("invalid TIFF version {other}"))),
+    };
+    reader.seek(SeekFrom::Start(ifd_offset))?;
+    let entry_count = if bigtiff {
+        let mut b = [0u8; 8];
+        reader.read_exact(&mut b)?;
+        if be { u64::from_be_bytes(b) } else { u64::from_le_bytes(b) }
+    } else {
+        let mut b = [0u8; 2];
+        reader.read_exact(&mut b)?;
+        u64::from(if be { u16::from_be_bytes(b) } else { u16::from_le_bytes(b) })
+    };
+    if entry_count == 0 {
+        return Err(TiffCoreError::InvalidValue("empty TIFF directory (0 entries)"));
+    }
+    let entry_size = if bigtiff { 20usize } else { 12usize };
+    let count_usize = usize::try_from(entry_count)
+        .map_err(|_| TiffCoreError::InvalidValue("IFD entry count overflows usize"))?;
+    let table_bytes = count_usize
+        .checked_mul(entry_size)
+        .ok_or(TiffCoreError::InvalidValue("IFD table size overflow"))?;
+    let count_hdr_len = if bigtiff { 8u64 } else { 2u64 };
+    if ifd_offset
+        .checked_add(count_hdr_len)
+        .and_then(|v| v.checked_add(table_bytes as u64))
+        .is_none_or(|end| end > file_len)
+    {
+        return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+    }
+    let mut table = vec![0u8; table_bytes];
+    reader.read_exact(&mut table)?;
+    let next_offset = if bigtiff {
+        let mut b = [0u8; 8];
+        reader.read_exact(&mut b)?;
+        let v = if be { u64::from_be_bytes(b) } else { u64::from_le_bytes(b) };
+        (v != 0).then_some(v)
+    } else {
+        let mut b = [0u8; 4];
+        reader.read_exact(&mut b)?;
+        let v = if be { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) };
+        (v != 0).then(|| u64::from(v))
+    };
+
+    let inline_cap = if bigtiff { 8usize } else { 4usize };
+    let mut values = BTreeMap::new();
+    for chunk in table.chunks_exact(entry_size) {
+        let tag = u32::from(if be {
+            u16::from_be_bytes([chunk[0], chunk[1]])
+        } else {
+            u16::from_le_bytes([chunk[0], chunk[1]])
+        });
+        let ty = if be {
+            u16::from_be_bytes([chunk[2], chunk[3]])
+        } else {
+            u16::from_le_bytes([chunk[2], chunk[3]])
+        };
+        let (cnt, val_slice) = if bigtiff {
+            let b: [u8; 8] = chunk[4..12].try_into().unwrap();
+            (if be { u64::from_be_bytes(b) } else { u64::from_le_bytes(b) }, &chunk[12..20])
+        } else {
+            let b: [u8; 4] = chunk[4..8].try_into().unwrap();
+            (u64::from(if be { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) }), &chunk[8..12])
+        };
+        let Some(unit_sz) = tiff_type_size(ty) else {
+            continue;
+        };
+        let Some(total_u64) = cnt.checked_mul(unit_sz) else {
+            continue;
+        };
+        let Ok(total) = usize::try_from(total_u64) else {
+            continue;
+        };
+        let Ok(cnt_usize) = usize::try_from(cnt) else {
+            continue;
+        };
+        let raw_buf;
+        let raw: &[u8] = if total <= inline_cap {
+            &val_slice[..total]
+        } else {
+            let off = if bigtiff {
+                let b: [u8; 8] = val_slice.try_into().unwrap();
+                if be { u64::from_be_bytes(b) } else { u64::from_le_bytes(b) }
+            } else {
+                let b: [u8; 4] = val_slice.try_into().unwrap();
+                u64::from(if be { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) })
+            };
+            if off.checked_add(total_u64).is_none_or(|end| end > file_len) {
+                return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+            }
+            reader.seek(SeekFrom::Start(off))?;
+            raw_buf = {
+                let mut v = vec![0u8; total];
+                reader.read_exact(&mut v)?;
+                v
+            };
+            &raw_buf
+        };
+        if let Some(val) = decode_ifd_entry_value(ty, cnt_usize, raw, be) {
+            values.insert(tag, val);
+        }
+    }
+    Ok((values, next_offset))
 }
 
 fn read_raw_ifd_ascii<R: Read + Seek>(

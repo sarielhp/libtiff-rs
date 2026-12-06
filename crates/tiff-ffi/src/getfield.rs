@@ -406,8 +406,10 @@ fn resolve(
     field: &FieldInfo,
     value: &TagValue,
 ) -> GetFieldResult {
+    let custom_override = handle.custom_dir_fields.iter().any(|f| f.tag == tag);
     // ---- upstream _TIFFVGetField switch (well-known tags) ----
-    match tag {
+    if !custom_override {
+        match tag {
         // Three-pop plane arrays.
         320 | 301 => {
             let planes: Vec<Vec<u16>> = match value {
@@ -529,6 +531,7 @@ fn resolve(
             );
         }
         _ => {}
+        }
     }
 
     // ---- generic custom-field rules ----
@@ -547,7 +550,7 @@ fn resolve(
         };
         return r;
     }
-    if tag == 336 {
+    if !custom_override && tag == 336 {
         // DotRange's evil exception in upstream: two uint16_t*.
         let (a, b) = pair_values(value);
         let mut r = GetFieldResult::scalar(SHAPE_U16_PAIR, u64::from(a));
@@ -669,6 +672,12 @@ pub extern "C" fn tiff_ffi_get_field(
             Some(f) => f,
             None => return,
         };
+        if field.setget == TiffSetGetFieldType::Undefined
+            && field.read_count == 0
+            && field.write_count == 0
+        {
+            return;
+        }
         let result = resolve(handle, tag, &field, &value);
         // SAFETY: out pointer checked above.
         unsafe { *out = result };
@@ -783,7 +792,8 @@ pub extern "C" fn tiff_ffi_set_field_meta(
             return;
         }
 
-        let meta = match tag {
+        let custom_override = handle.custom_dir_fields.iter().any(|f| f.tag == tag);
+        let meta = match if custom_override { u32::MAX } else { tag } {
             // ColorMap: three planes of (1 << BitsPerSample).
             320 => {
                 let n = 1u32 << handle.doc.info().bits_per_sample_scalar().min(16);

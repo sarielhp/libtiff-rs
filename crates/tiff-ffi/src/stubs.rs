@@ -3,13 +3,14 @@
 
 use std::ffi::{c_char, c_int, c_void};
 
+use crate::field::{exif_fields_slice, gps_fields_slice, parse_field_array, CFieldArray};
 use crate::{cstr_string, guard, TiffHandle};
 
 fn report(tif: *mut TiffHandle, module: &str) {
     crate::handlers::emit_error(
         tif,
         module,
-        "mutation/custom directory operation deferred to R4b",
+        "operation not supported in current mode",
     );
 }
 
@@ -17,20 +18,41 @@ fn emit_core_err(tif: *mut TiffHandle, module: &str, err: tiff_core::error::Tiff
     crate::handlers::emit_error(tif, module, &format!("{err}"));
 }
 
-macro_rules! stub_int {
-    ($name:ident, $module:expr) => {
-        #[no_mangle]
-        pub extern "C" fn $name(tif: *mut TiffHandle) -> c_int {
-            guard(0, || {
-                report(tif, $module);
-                0
-            })
+#[no_mangle]
+pub extern "C" fn TIFFCheckpointDirectory(tif: *mut TiffHandle) -> c_int {
+    guard(0, || {
+        if tif.is_null() {
+            return 0;
         }
-    };
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.checkpoint_directory() {
+            Ok(()) => 1,
+            Err(e) => {
+                emit_core_err(tif, "TIFFCheckpointDirectory", e);
+                0
+            }
+        }
+    })
 }
 
-stub_int!(TIFFCheckpointDirectory, "TIFFCheckpointDirectory");
-stub_int!(TIFFCreateDirectory, "TIFFCreateDirectory");
+/// Reset current directory fields (`0` on success, `-1` on error, per `tif_dir.c`).
+#[no_mangle]
+pub extern "C" fn TIFFCreateDirectory(tif: *mut TiffHandle) -> c_int {
+    guard(-1, || {
+        if tif.is_null() {
+            return -1;
+        }
+        let handle = unsafe { &mut *tif };
+        handle.on_directory_change();
+        match handle.doc.create_directory() {
+            Ok(()) => 0,
+            Err(e) => {
+                emit_core_err(tif, "TIFFCreateDirectory", e);
+                -1
+            }
+        }
+    })
+}
 
 #[no_mangle]
 pub extern "C" fn TIFFRewriteDirectory(tif: *mut TiffHandle) -> c_int {
@@ -48,9 +70,58 @@ pub extern "C" fn TIFFRewriteDirectory(tif: *mut TiffHandle) -> c_int {
         }
     })
 }
-stub_int!(TIFFUnlinkDirectory, "TIFFUnlinkDirectory");
-stub_int!(TIFFDeferStrileArrayWriting, "TIFFDeferStrileArrayWriting");
-stub_int!(TIFFForceStrileArrayWriting, "TIFFForceStrileArrayWriting");
+
+#[no_mangle]
+pub extern "C" fn TIFFUnlinkDirectory(tif: *mut TiffHandle, dirn: u32) -> c_int {
+    guard(0, || {
+        if tif.is_null() {
+            return 0;
+        }
+        let handle = unsafe { &mut *tif };
+        handle.on_directory_change();
+        match handle.doc.unlink_directory(dirn) {
+            Ok(()) => 1,
+            Err(e) => {
+                emit_core_err(tif, "TIFFUnlinkDirectory", e);
+                0
+            }
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn TIFFDeferStrileArrayWriting(tif: *mut TiffHandle) -> c_int {
+    guard(0, || {
+        if tif.is_null() {
+            return 0;
+        }
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.defer_strile_array_writing() {
+            Ok(()) => 1,
+            Err(e) => {
+                emit_core_err(tif, "TIFFDeferStrileArrayWriting", e);
+                0
+            }
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn TIFFForceStrileArrayWriting(tif: *mut TiffHandle) -> c_int {
+    guard(0, || {
+        if tif.is_null() {
+            return 0;
+        }
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.force_strile_array_writing() {
+            Ok(()) => 1,
+            Err(e) => {
+                emit_core_err(tif, "TIFFForceStrileArrayWriting", e);
+                0
+            }
+        }
+    })
+}
 
 #[no_mangle]
 pub extern "C" fn TIFFFlush(tif: *mut TiffHandle) -> c_int {
@@ -89,38 +160,90 @@ pub extern "C" fn TIFFFlushData(tif: *mut TiffHandle) -> c_int {
 #[no_mangle]
 pub extern "C" fn TIFFCreateCustomDirectory(
     tif: *mut TiffHandle,
-    _infoarray: *mut c_void,
+    infoarray: *const CFieldArray,
 ) -> c_int {
-    guard(0, || {
-        report(tif, "TIFFCreateCustomDirectory");
-        0
+    guard(-1, || {
+        if tif.is_null() {
+            return -1;
+        }
+        let fields = parse_field_array(infoarray);
+        let handle = unsafe { &mut *tif };
+        handle.on_directory_change();
+        handle.custom_dir_fields = fields.clone();
+        match handle.doc.create_custom_directory(&fields) {
+            Ok(()) => 0,
+            Err(e) => {
+                handle.custom_dir_fields.clear();
+                emit_core_err(tif, "TIFFCreateCustomDirectory", e);
+                -1
+            }
+        }
     })
 }
 
 #[no_mangle]
 pub extern "C" fn TIFFCreateEXIFDirectory(tif: *mut TiffHandle) -> c_int {
-    guard(0, || {
-        report(tif, "TIFFCreateEXIFDirectory");
-        0
+    guard(-1, || {
+        if tif.is_null() {
+            return -1;
+        }
+        let fields = exif_fields_slice().to_vec();
+        let handle = unsafe { &mut *tif };
+        handle.on_directory_change();
+        handle.custom_dir_fields = fields.clone();
+        match handle.doc.create_custom_directory(&fields) {
+            Ok(()) => 0,
+            Err(e) => {
+                handle.custom_dir_fields.clear();
+                emit_core_err(tif, "TIFFCreateEXIFDirectory", e);
+                -1
+            }
+        }
     })
 }
 
 #[no_mangle]
 pub extern "C" fn TIFFCreateGPSDirectory(tif: *mut TiffHandle) -> c_int {
-    guard(0, || {
-        report(tif, "TIFFCreateGPSDirectory");
-        0
+    guard(-1, || {
+        if tif.is_null() {
+            return -1;
+        }
+        let fields = gps_fields_slice().to_vec();
+        let handle = unsafe { &mut *tif };
+        handle.on_directory_change();
+        handle.custom_dir_fields = fields.clone();
+        match handle.doc.create_custom_directory(&fields) {
+            Ok(()) => 0,
+            Err(e) => {
+                handle.custom_dir_fields.clear();
+                emit_core_err(tif, "TIFFCreateGPSDirectory", e);
+                -1
+            }
+        }
     })
 }
 
 #[no_mangle]
 pub extern "C" fn TIFFWriteCustomDirectory(
     tif: *mut TiffHandle,
-    _offset: *mut u64,
+    offset: *mut u64,
 ) -> c_int {
     guard(0, || {
-        report(tif, "TIFFWriteCustomDirectory");
-        0
+        if tif.is_null() || offset.is_null() {
+            return 0;
+        }
+        let handle = unsafe { &mut *tif };
+        match handle.doc.write_custom_directory() {
+            Ok(off) => {
+                unsafe { *offset = off };
+                handle.on_directory_change();
+                1
+            }
+            Err(e) => {
+                emit_core_err(tif, "TIFFWriteCustomDirectory", e);
+                0
+            }
+        }
     })
 }
 
@@ -238,9 +361,12 @@ pub extern "C" fn TIFFSetCompressionScheme(tif: *mut TiffHandle, scheme: c_int) 
 }
 
 #[no_mangle]
-pub extern "C" fn TIFFSetWriteOffset(tif: *mut TiffHandle, _off: u64) {
+pub extern "C" fn TIFFSetWriteOffset(tif: *mut TiffHandle, off: u64) {
     let _ = guard((), || {
-        report(tif, "TIFFSetWriteOffset");
+        if !tif.is_null() {
+            let doc = unsafe { &mut (*tif).doc };
+            let _ = doc.set_write_offset(off);
+        }
     });
 }
 

@@ -1,5 +1,7 @@
 use std::io::Cursor;
 
+use tiff_core::error::OpenOptions;
+use tiff_core::fields::{FieldInfo, TiffDataType, TiffSetGetFieldType};
 use tiff_core::tags::TagValue;
 use tiff_core::TiffDocument;
 
@@ -203,4 +205,113 @@ fn roundtrip_bilevel_fax4_and_colormap() {
     rdoc.read_encoded_strip(0, &mut got_pal).unwrap();
     assert_eq!(got_pal, pal);
     assert_eq!(rdoc.get_field(320).unwrap(), TagValue::ThreeU16(r, g, b));
+}
+
+#[test]
+fn append_update_and_unlink_directory() {
+    let mut cursor = Cursor::new(Vec::<u8>::new());
+    {
+        let mut doc = TiffDocument::open_write(&mut cursor, "wl").unwrap();
+        doc.set_field(256, TagValue::U32(4)).unwrap();
+        doc.set_field(257, TagValue::U32(2)).unwrap();
+        doc.set_field(258, TagValue::U16(8)).unwrap();
+        doc.set_field(277, TagValue::U16(1)).unwrap();
+        doc.set_field(262, TagValue::U16(1)).unwrap();
+        doc.set_field(259, TagValue::U16(1)).unwrap();
+        doc.set_field(278, TagValue::U32(2)).unwrap();
+        doc.set_field(270, TagValue::Ascii("page-0".into())).unwrap();
+        doc.write_encoded_strip(0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        doc.finish_write().unwrap();
+    }
+
+    // Append second and third directory via "a"
+    let mut buf = cursor.into_inner();
+    {
+        let mut cur = Cursor::new(Vec::new());
+        cur.get_mut().extend_from_slice(&buf);
+        let mut adoc = TiffDocument::open_append_with_options(&mut cur, "a", OpenOptions::default()).unwrap();
+        for (idx, label) in [(1u8, "page-1"), (2u8, "page-2")] {
+            adoc.set_field(256, TagValue::U32(4)).unwrap();
+            adoc.set_field(257, TagValue::U32(2)).unwrap();
+            adoc.set_field(258, TagValue::U16(8)).unwrap();
+            adoc.set_field(277, TagValue::U16(1)).unwrap();
+            adoc.set_field(262, TagValue::U16(1)).unwrap();
+            adoc.set_field(259, TagValue::U16(1)).unwrap();
+            adoc.set_field(278, TagValue::U32(2)).unwrap();
+            adoc.set_field(270, TagValue::Ascii(label.into())).unwrap();
+            adoc.write_encoded_strip(0, &[idx; 8]).unwrap();
+            adoc.write_directory().unwrap();
+        }
+        adoc.finish_write().unwrap();
+        buf = cur.into_inner();
+    }
+
+    // Update page 0 tag via "r+" and unlink 1-based directory 2 ("page-1")
+    {
+        let mut cur = Cursor::new(Vec::new());
+        cur.get_mut().extend_from_slice(&buf);
+        let mut udoc = TiffDocument::open_update_with_options(&mut cur, "r+", OpenOptions::default()).unwrap();
+        assert_eq!(udoc.number_of_directories().unwrap(), 3);
+        udoc.set_field(270, TagValue::Ascii("page-0-updated".into())).unwrap();
+        udoc.rewrite_directory().unwrap();
+        udoc.unlink_directory(2).unwrap();
+        assert_eq!(udoc.number_of_directories().unwrap(), 2);
+        udoc.finish_write().unwrap();
+        buf = cur.into_inner();
+    }
+
+    let mut rdoc = TiffDocument::open(Cursor::new(buf)).unwrap();
+    assert_eq!(rdoc.number_of_directories().unwrap(), 2);
+    assert_eq!(rdoc.get_field(270).unwrap().as_ascii(), Some("page-0-updated"));
+    assert!(rdoc.read_directory().unwrap());
+    assert_eq!(rdoc.get_field(270).unwrap().as_ascii(), Some("page-2"));
+}
+
+#[test]
+fn defer_force_striles_raw_append_and_custom_dir() {
+    let custom_fields = [FieldInfo::new(
+        256,
+        -1,
+        -1,
+        TiffDataType::Ascii,
+        TiffSetGetFieldType::Ascii,
+        false,
+        true,
+        "CustomWidthAscii",
+    )];
+
+    let mut cursor = Cursor::new(Vec::<u8>::new());
+    let custom_off;
+    {
+        let mut doc = TiffDocument::open_write_with_options(&mut cursor, "w+", OpenOptions::default()).unwrap();
+        doc.set_field(256, TagValue::U32(4)).unwrap();
+        doc.set_field(257, TagValue::U32(2)).unwrap();
+        doc.set_field(258, TagValue::U16(8)).unwrap();
+        doc.set_field(277, TagValue::U16(1)).unwrap();
+        doc.set_field(259, TagValue::U16(1)).unwrap();
+        doc.set_field(278, TagValue::U32(2)).unwrap();
+        doc.defer_strile_array_writing().unwrap();
+        doc.write_check(0, "test").unwrap();
+        // Raw append to strip 0 in two chunks at EOF
+        assert_eq!(doc.write_raw_strip(0, &[10, 20, 30, 40]).unwrap(), 4);
+        assert_eq!(doc.write_raw_strip(0, &[50, 60, 70, 80]).unwrap(), 4);
+        doc.force_strile_array_writing().unwrap();
+
+        doc.create_custom_directory(&custom_fields).unwrap();
+        assert_eq!(doc.current_directory(), u32::MAX);
+        doc.set_field(256, TagValue::Ascii("*Custom1".into())).unwrap();
+        custom_off = doc.write_custom_directory().unwrap();
+        assert_ne!(custom_off, 0);
+        doc.finish_write().unwrap();
+    }
+
+    let bytes = cursor.into_inner();
+    let mut rdoc = TiffDocument::open(Cursor::new(bytes)).unwrap();
+    let mut strip = vec![0u8; 8];
+    rdoc.read_raw_strip(0, &mut strip).unwrap();
+    assert_eq!(strip, vec![10, 20, 30, 40, 50, 60, 70, 80]);
+
+    rdoc.read_custom_directory(custom_off, &custom_fields).unwrap();
+    assert_eq!(rdoc.current_directory(), 0);
+    assert_eq!(rdoc.get_field(256).unwrap().as_ascii(), Some("*Custom1"));
 }

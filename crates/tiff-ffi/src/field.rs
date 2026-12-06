@@ -497,7 +497,7 @@ fn leaked_field_array(array_type: i32, fields: &[FieldInfo]) -> *const CFieldArr
     })) as *const CFieldArray
 }
 
-fn exif_fields_slice() -> &'static [FieldInfo] {
+pub(crate) fn exif_fields_slice() -> &'static [FieldInfo] {
     let all = tiff_core::standard_fields();
     let start = all
         .iter()
@@ -505,13 +505,13 @@ fn exif_fields_slice() -> &'static [FieldInfo] {
         .unwrap_or(all.len());
     let end = all[start..]
         .iter()
-        .position(|f| f.tag == 317 && f.name == "Predictor")
+        .position(|f| f.tag == 0 && f.name == "VersionID")
         .map(|i| start + i)
         .unwrap_or(all.len());
     &all[start..end]
 }
 
-fn gps_fields_slice() -> &'static [FieldInfo] {
+pub(crate) fn gps_fields_slice() -> &'static [FieldInfo] {
     let all = tiff_core::standard_fields();
     let start = all
         .iter()
@@ -580,20 +580,33 @@ pub extern "C" fn TIFFMergeFieldInfo(
             let field_type = TiffDataType::from_u16(entry.field_type as u16)
                 .unwrap_or(TiffDataType::Any);
             let pass_count = entry.field_passcount != 0;
-            infos.push(FieldInfo {
-                tag: entry.field_tag,
-                read_count: entry.field_readcount as i32,
-                write_count: entry.field_writecount as i32,
-                field_type,
-                setget: deduce_setget(
+            if entry.field_bit == 0 {
+                infos.push(FieldInfo {
+                    tag: entry.field_tag,
+                    read_count: 0,
+                    write_count: 0,
+                    field_type: TiffDataType::Any,
+                    setget: TiffSetGetFieldType::Undefined,
+                    pass_count: false,
+                    ok_to_change: entry.field_oktochange != 0,
+                    name,
+                });
+            } else {
+                infos.push(FieldInfo {
+                    tag: entry.field_tag,
+                    read_count: entry.field_readcount as i32,
+                    write_count: entry.field_writecount as i32,
                     field_type,
-                    entry.field_readcount as i32,
+                    setget: deduce_setget(
+                        field_type,
+                        entry.field_readcount as i32,
+                        pass_count,
+                    ),
                     pass_count,
-                ),
-                pass_count,
-                ok_to_change: entry.field_oktochange != 0,
-                name,
-            });
+                    ok_to_change: entry.field_oktochange != 0,
+                    name,
+                });
+            }
         }
         // SAFETY: live handle checked above.
         let handle = unsafe { &mut *tif };

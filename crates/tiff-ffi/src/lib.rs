@@ -366,13 +366,15 @@ fn open_common(
     let self_cell = Arc::new(AtomicUsize::new(0));
     let core_opts = core_options(opts, Arc::clone(&self_cell));
     let first = mode_bytes.first().copied().unwrap_or(b'r');
+    let mode_str = String::from_utf8_lossy(mode_bytes);
     let doc_res = if first == b'w' {
-        let mode_str = String::from_utf8_lossy(mode_bytes);
         TiffDocument::open_write_with_options(reader, &mode_str, core_opts)
-    } else if first == b'a' || (first == b'r' && mode_bytes.contains(&b'+')) {
-        Err(tiff_core::error::TiffCoreError::InvalidArgument(
-            "append/update mode not yet implemented".to_string(),
-        ))
+    } else if first == b'a' {
+        TiffDocument::open_append_with_options(reader, &mode_str, core_opts)
+    } else if first == b'r' && mode_bytes.contains(&b'+') {
+        TiffDocument::open_update_with_options(reader, &mode_str, core_opts)
+    } else if mode_bytes.contains(&b'h') {
+        TiffDocument::open_header_only_with_options(reader, core_opts)
     } else {
         TiffDocument::open_with_options(reader, core_opts)
     };
@@ -1001,7 +1003,7 @@ pub extern "C" fn TIFFReadDirectory(tif: *mut TiffHandle) -> c_int {
             // SAFETY: live handle.
             let handle = unsafe { &mut *tif };
             handle.on_directory_change();
-            match handle.doc.read_directory() {
+            match handle.doc.next_image_rw() {
                 Ok(advanced) => Ok(advanced),
                 Err(e) => Err(format!("{e}")),
             }
@@ -1021,7 +1023,7 @@ pub extern "C" fn TIFFReadDirectory(tif: *mut TiffHandle) -> c_int {
 
 #[no_mangle]
 pub extern "C" fn TIFFSetDirectory(tif: *mut TiffHandle, dir: u32) -> c_int {
-    dir_op(tif, "TIFFSetDirectory", |doc| doc.set_directory(dir))
+    dir_op(tif, "TIFFSetDirectory", |doc| doc.set_directory_rw(dir))
 }
 
 #[no_mangle]
@@ -1089,7 +1091,11 @@ pub extern "C" fn TIFFFreeDirectory(tif: *mut TiffHandle) {
     let _ = guard((), || {
         if !tif.is_null() {
             // SAFETY: live handle.
-            unsafe { (*tif).on_directory_change() };
+            let handle = unsafe { &mut *tif };
+            handle.on_directory_change();
+            if handle.doc.is_write_mode() {
+                let _ = handle.doc.create_directory();
+            }
         }
     });
 }

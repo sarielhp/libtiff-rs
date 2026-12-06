@@ -1,0 +1,60 @@
+{
+  "upstream_tests": [
+    {
+      "name": "defer_strile_writing",
+      "passed": true,
+      "exit_code": 0,
+      "stderr_tail": ""
+    },
+    {
+      "name": "test_append_to_strip",
+      "passed": true,
+      "exit_code": 0,
+      "stderr_tail": ""
+    },
+    {
+      "name": "test_signed_tags",
+      "passed": true,
+      "exit_code": 0,
+      "stderr_tail": "TIFFReadDirectory: unknown tag 65127\nTIFFReadDirectory: unknown tag 65129\nTIFFReadDirectory: unknown tag 65131\nTIFFReadDirectory: unknown tag 65133\n"
+    },
+    {
+      "name": "test_directory",
+      "passed": true,
+      "exit_code": 0,
+      "stderr_tail": "\n--- Test for test_solitary_custom_directory BigTIFF and LE ---\n\n--- Test for test_solitary_custom_directory BigTIFF and BE ---\n"
+    },
+    {
+      "name": "custom_dir",
+      "passed": true,
+      "exit_code": 0,
+      "stderr_tail": ""
+    },
+    {
+      "name": "custom_dir_EXIF_231",
+      "passed": true,
+      "exit_code": 0,
+      "stderr_tail": "-------- Continue Test  ---------- reading ...\n-- GPS tags are read using Rational2Double --\n-- Rational2Double for reading EXIF tags detected --\n-------- Test finished OK ----------\n"
+    }
+  ],
+  "upstream_passed": 6,
+  "upstream_total": 6,
+  "cross_oracle": {
+    "passed": true,
+    "system_reference": [
+      "classic dirs=2 d0=updated-p0 h0=341b43c5 d1=appended-p2 h1=2884eb65",
+      "big dirs=3 d2=appended-big h2=d3e87fe5",
+      "custom hx=338b9be5 exp=0.250 spec=EXIF-R4B lat=N"
+    ],
+    "system_reads_rust": [
+      "classic dirs=2 d0=updated-p0 h0=341b43c5 d1=appended-p2 h1=2884eb65",
+      "big dirs=3 d2=appended-big h2=d3e87fe5",
+      "custom hx=338b9be5 exp=0.250 spec=EXIF-R4B lat=N"
+    ],
+    "rust_reads_rust": [
+      "classic dirs=2 d0=updated-p0 h0=341b43c5 d1=appended-p2 h1=2884eb65",
+      "big dirs=3 d2=appended-big h2=d3e87fe5",
+      "custom hx=338b9be5 exp=0.250 spec=EXIF-R4B lat=N"
+    ]
+  }
+}
