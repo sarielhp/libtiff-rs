@@ -218,14 +218,17 @@ fn emit(
         if handler != 0 {
             // SAFETY: handler/user_data come from this handle's
             // registration (OpenOptions) and are C function pointers.
-            unsafe {
+            let handled = unsafe {
                 tiff_ffi_invoke_extr_raw(
                     handler as *mut c_void,
                     data as *mut c_void,
                     tif,
                     module_c.as_ptr(),
                     message_c.as_ptr(),
-                );
+                )
+            };
+            if handled != 0 {
+                return;
             }
         }
     }

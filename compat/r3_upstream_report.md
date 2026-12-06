@@ -18,7 +18,7 @@ the JPEG decoder against fixed expectations.
 | Library | Exit status | Result |
 | --- | --- | --- |
 | system | 0 | PASS |
-| Rust | 1 | FAIL |
+| Rust | 0 | PASS |
 
 ### raw_decode system stderr
 
@@ -29,11 +29,7 @@ the JPEG decoder against fixed expectations.
 ### raw_decode Rust stderr
 
 ```text
-Cluster 64 did not match expected results.
-Expect:   0   0   134   119
-          9   6
-   Got:   0   0   135   124
-          9   6
+
 ```
 
 ## r3_api_suite

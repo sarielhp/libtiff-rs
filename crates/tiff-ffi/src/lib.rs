@@ -174,9 +174,9 @@ impl TiffHandle {
         self.arena_clear();
         self.custom_dir_fields.clear();
         self.jpeg_color_mode = 0;
-        self.cur_row = 0;
-        self.cur_strip = 0;
-        self.cur_tile = 0;
+        self.cur_row = u32::MAX;
+        self.cur_strip = u32::MAX;
+        self.cur_tile = u32::MAX;
     }
 }
 
@@ -295,10 +295,24 @@ fn file_procs() -> Procs {
         seek: file_seek_proc as *const std::ffi::c_void as usize,
         close: file_close_proc as *const std::ffi::c_void as usize,
         size: file_size_proc as *const std::ffi::c_void as usize,
-        map: 0,
-        unmap: 0,
+        map: file_map_proc as *const std::ffi::c_void as usize,
+        unmap: file_unmap_proc as *const std::ffi::c_void as usize,
     }
 }
+
+unsafe extern "C" fn file_map_proc(
+    _handle: *mut c_void,
+    _base: *mut *mut c_void,
+    _size: *mut u64,
+) -> c_int {
+    0
+}
+
+unsafe extern "C" fn file_unmap_proc(
+    _handle: *mut c_void,
+    _base: *mut c_void,
+    _size: u64,
+) {}
 
 unsafe extern "C" fn file_read_proc(
     handle: *mut c_void,
@@ -413,9 +427,9 @@ fn open_common(
         extr_error,
         extr_warning,
         jpeg_color_mode: 0,
-        cur_row: 0,
-        cur_strip: 0,
-        cur_tile: 0,
+        cur_row: u32::MAX,
+        cur_strip: u32::MAX,
+        cur_tile: u32::MAX,
         custom_dir_fields: Vec::new(),
         self_cell: Arc::clone(&self_cell),
     });
@@ -1035,15 +1049,45 @@ pub extern "C" fn TIFFSetSubDirectory(tif: *mut TiffHandle, offset: u64) -> c_in
 
 #[no_mangle]
 pub extern "C" fn TIFFReadEXIFDirectory(tif: *mut TiffHandle, offset: u64) -> c_int {
-    dir_op(tif, "TIFFReadEXIFDirectory", |doc| {
-        doc.read_exif_directory(offset)
+    guard(0, || {
+        if tif.is_null() {
+            return 0;
+        }
+        let fields = crate::field::exif_fields_slice().to_vec();
+        // SAFETY: live handle checked above.
+        let handle = unsafe { &mut *tif };
+        handle.on_directory_change();
+        handle.custom_dir_fields = fields.clone();
+        match handle.doc.read_custom_directory(offset, &fields) {
+            Ok(()) => 1,
+            Err(e) => {
+                handle.custom_dir_fields.clear();
+                handlers::emit_error(tif, "TIFFReadEXIFDirectory", &e.to_string());
+                0
+            }
+        }
     })
 }
 
 #[no_mangle]
 pub extern "C" fn TIFFReadGPSDirectory(tif: *mut TiffHandle, offset: u64) -> c_int {
-    dir_op(tif, "TIFFReadGPSDirectory", |doc| {
-        doc.read_gps_directory(offset)
+    guard(0, || {
+        if tif.is_null() {
+            return 0;
+        }
+        let fields = crate::field::gps_fields_slice().to_vec();
+        // SAFETY: live handle checked above.
+        let handle = unsafe { &mut *tif };
+        handle.on_directory_change();
+        handle.custom_dir_fields = fields.clone();
+        match handle.doc.read_custom_directory(offset, &fields) {
+            Ok(()) => 1,
+            Err(e) => {
+                handle.custom_dir_fields.clear();
+                handlers::emit_error(tif, "TIFFReadGPSDirectory", &e.to_string());
+                0
+            }
+        }
     })
 }
 
@@ -1762,98 +1806,25 @@ pub extern "C" fn TIFFReadFromUserBuffer(
         return 0;
     }
     guard(0, || {
-        // SAFETY: live handle checked above; inbuf/insize are
-        // caller-provided compressed data.
+        // SAFETY: live handle and caller-provided buffers checked above.
         let handle = unsafe { &mut *tif };
-        let info = handle.doc.info().clone();
-        let compression = info.compression;
-        let is_tile = info.is_tiled;
-        let expected: usize = if is_tile {
-            usize::try_from(handle.doc.tile_size_64()).unwrap_or(0)
-        } else {
-            // Rows in this strip.
-            let eff = info.effective_rows_per_strip();
-            let per_plane = if eff == 0 {
-                0
-            } else {
-                info.height.div_ceil(eff)
-            };
-            let in_plane = if per_plane == 0 {
-                strile
-            } else {
-                strile % per_plane
-            };
-            let start = in_plane.saturating_mul(eff);
-            let rows = eff.min(info.height.saturating_sub(start));
-            usize::try_from(handle.doc.vstrip_size_64(rows)).unwrap_or(0)
-        };
-        if expected == 0 || expected > outsize as usize {
-            handlers::emit_error(
-                tif,
-                "TIFFReadFromUserBuffer",
-                "output buffer too small",
-            );
-            return 0;
-        }
-        let raw: &[u8] = unsafe {
-            std::slice::from_raw_parts(inbuf as *const u8, insize as usize)
-        };
-        let decoded: Vec<u8> = match compression {
-            1 => raw.iter().take(expected).copied().collect(),
-            32773 => {
-                // PackBits.
-                let mut out = vec![0u8; expected];
-                let mut si = 0usize;
-                let mut di = 0usize;
-                while si < raw.len() && di < expected {
-                    let header = raw[si] as i8;
-                    si += 1;
-                    if header >= 0 {
-                        let count = header as usize + 1;
-                        let n = count.min(raw.len() - si).min(expected - di);
-                        out[di..di + n].copy_from_slice(&raw[si..si + n]);
-                        si += n;
-                        di += n;
-                    } else if header != -128 {
-                        let count = (1i16 - header as i16) as usize;
-                        if si >= raw.len() {
-                            break;
-                        }
-                        let v = raw[si];
-                        si += 1;
-                        let n = count.min(expected - di);
-                        out[di..di + n].fill(v);
-                        di += n;
-                    }
+        let is_tile = handle.doc.info().is_tiled;
+        let raw = unsafe { std::slice::from_raw_parts(inbuf as *const u8, insize as usize) };
+        let out = unsafe { std::slice::from_raw_parts_mut(outbuf as *mut u8, outsize as usize) };
+        match handle.doc.decode_from_user_buffer(strile, raw, out) {
+            Ok(_) => {
+                if is_tile {
+                    handle.cur_tile = strile;
+                } else {
+                    handle.cur_strip = strile;
                 }
-                out
+                1
             }
-            _ => {
-                handlers::emit_error(
-                    tif,
-                    "TIFFReadFromUserBuffer",
-                    &format!("unsupported compression {compression} for user buffer"),
-                );
-                return 0;
+            Err(e) => {
+                handlers::emit_error(tif, "TIFFReadFromUserBuffer", &format!("{e}"));
+                0
             }
-        };
-        if decoded.len() != expected {
-            return 0;
         }
-        // SAFETY: outbuf/outsize checked above.
-        unsafe {
-            std::ptr::copy_nonoverlapping(
-                decoded.as_ptr(),
-                outbuf as *mut u8,
-                expected,
-            )
-        };
-        if is_tile {
-            handle.cur_tile = strile;
-        } else {
-            handle.cur_strip = strile;
-        }
-        1
     })
 }
 
@@ -2448,7 +2419,17 @@ pub extern "C" fn TIFFPrintDirectory(
             let doc = &handle.doc;
             let offset = doc.current_dir_offset();
             let mut s = format!("TIFF Directory at offset {offset:#x} ({offset})\n");
+            let info = doc.info();
+            if info.width > 0 || info.height > 0 {
+                s.push_str(&format!(
+                    "  Image Width: {} Image Length: {}\n",
+                    info.width, info.height
+                ));
+            }
             for (&tag, value) in doc.tag_map().iter() {
+                if tag == 256 || tag == 257 {
+                    continue;
+                }
                 let name = handle
                     .custom_dir_fields
                     .iter()

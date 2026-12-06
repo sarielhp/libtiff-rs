@@ -792,12 +792,25 @@ pub extern "C" fn TIFFGetMaxCompressionRatio(tif: *mut TiffHandle) -> u64 {
         }
         // SAFETY: live handle.
         let handle = unsafe { &*tif };
-        // Upstream's default ratio is 0 (unknown) except for the
-        // uncompressed codec, which reports 1.
-        if handle.doc.info().compression == 1 {
-            1
-        } else {
-            0
+        let info = handle.doc.info();
+        match info.compression {
+            1 => 1,
+            2 | 3 | 32771 => 250,
+            4 => u64::from(if info.is_tiled { info.tile_width } else { info.width }),
+            5 => 1400,
+            7 => {
+                if info.photometric == Some(6) && info.planar_config == 1 && info.samples_per_pixel == 3 {
+                    if info.bits_per_sample.first().copied() == Some(12) { 768 } else { 512 }
+                } else {
+                    0
+                }
+            }
+            8 | 32946 => 1032,
+            32773 => 64,
+            32909 => 1032 * 4,
+            34925 => 7000,
+            50001 => if info.samples_per_pixel == 4 { 104_194 } else { 78_146 },
+            _ => 0,
         }
     })
 }

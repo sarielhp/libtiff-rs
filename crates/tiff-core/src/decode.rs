@@ -347,6 +347,20 @@ pub struct TiffDocument<R: Read + Seek> {
     custom_loop_sources: HashSet<u64>,
 }
 
+fn build_tiff_limits(options: &OpenOptions) -> tiff::decoder::Limits {
+    let mut limits = tiff::decoder::Limits::default();
+    if options.max_single_mem_alloc > 0 {
+        let cap = usize::try_from(options.max_single_mem_alloc).unwrap_or(usize::MAX);
+        if cap < limits.decoding_buffer_size {
+            limits.decoding_buffer_size = cap;
+        }
+        if cap < limits.intermediate_buffer_size {
+            limits.intermediate_buffer_size = cap;
+        }
+    }
+    limits
+}
+
 impl<R: Read + Seek> TiffDocument<R> {
     /// Open a document with default options. Reads the first directory.
     pub fn open(reader: R) -> CoreResult<Self> {
@@ -427,16 +441,7 @@ impl<R: Read + Seek> TiffDocument<R> {
         let _ = reader.seek(SeekFrom::Start(0));
         let bigtiff_file = peek_bigtiff(&mut reader);
         let mut decoder = Decoder::new(reader)?;
-        let mut limits = tiff::decoder::Limits::default();
-        if options.max_single_mem_alloc > 0 {
-            let cap = usize::try_from(options.max_single_mem_alloc).unwrap_or(usize::MAX);
-            if cap < limits.decoding_buffer_size {
-                limits.decoding_buffer_size = cap;
-            }
-            if cap < limits.intermediate_buffer_size {
-                limits.intermediate_buffer_size = cap;
-            }
-        }
+        let limits = build_tiff_limits(&options);
         decoder = decoder.with_limits(limits);
         let big_endian_file = matches!(decoder.byte_order(), ByteOrder::BigEndian);
         let first_offset = decoder.ifd_pointer().map(|p| p.0).unwrap_or(0);
@@ -1770,20 +1775,16 @@ impl<R: Read + Seek> TiffDocument<R> {
         Ok(eff.min(self.info.height.saturating_sub(start)))
     }
 
-    /// Decoded chunk bytes by chunk index (encoded or RGBA-sample mode).
-    pub(crate) fn decode_encoded_chunk(
-        &mut self,
+    fn prepare_chunk_params(
+        &self,
         chunk_index: u32,
         is_tile: bool,
-        mode: ChunkMode,
-    ) -> CoreResult<Vec<u8>> {
+    ) -> CoreResult<(u32, u32, u16, u64, bool)> {
         let width = self.info.width;
         let bps = self.info.bits_per_sample_scalar();
         let spp = self.info.samples_per_pixel;
         let planar = self.info.planar_config;
-        let compression = self.info.compression;
         let photometric = self.info.photometric.unwrap_or(0);
-        let fill_order = self.info.fill_order;
         let hs_vs = self.info.ycbcr_subsampling;
         let spp_chunk: u16 = if planar == 2 { 1 } else { spp };
         let packed_ycbcr = photometric == 6
@@ -1810,13 +1811,85 @@ impl<R: Read + Seek> TiffDocument<R> {
             };
             (width, rows, expected)
         };
+        Ok((chunk_w, chunk_h, spp_chunk, expected, packed_ycbcr))
+    }
+
+    /// Decode caller-supplied compressed bytes for `strile` (`TIFFReadFromUserBuffer`).
+    pub fn decode_from_user_buffer(
+        &mut self,
+        strile: u32,
+        raw_in: &[u8],
+        out: &mut [u8],
+    ) -> CoreResult<usize> {
+        let is_tile = self.info.is_tiled;
+        let (chunk_w, chunk_h, spp_chunk, expected, packed_ycbcr) =
+            self.prepare_chunk_params(strile, is_tile)?;
         self.check_alloc(expected)?;
         let expected_usize = usize::try_from(expected)
             .map_err(|_| TiffCoreError::LimitsExceeded("chunk too large".to_string()))?;
+        if expected_usize == 0 || expected_usize > out.len() {
+            return Err(TiffCoreError::InvalidArgument(
+                "output buffer too small".to_string(),
+            ));
+        }
+        let decoded = self.decode_raw_chunk_bytes(
+            raw_in.to_vec(),
+            strile,
+            chunk_w,
+            chunk_h,
+            spp_chunk,
+            expected_usize,
+            packed_ycbcr,
+            ChunkMode::Encoded,
+        )?;
+        let copy_len = decoded.len().min(expected_usize);
+        out[..copy_len].copy_from_slice(&decoded[..copy_len]);
+        Ok(copy_len)
+    }
+
+    /// Decoded chunk bytes by chunk index (encoded or RGBA-sample mode).
+    pub(crate) fn decode_encoded_chunk(
+        &mut self,
+        chunk_index: u32,
+        is_tile: bool,
+        mode: ChunkMode,
+    ) -> CoreResult<Vec<u8>> {
+        let (chunk_w, chunk_h, spp_chunk, expected, packed_ycbcr) =
+            self.prepare_chunk_params(chunk_index, is_tile)?;
+        self.check_alloc(expected)?;
+        let expected_usize = usize::try_from(expected)
+            .map_err(|_| TiffCoreError::LimitsExceeded("chunk too large".to_string()))?;
+        let raw = self.read_raw_chunk_vec(chunk_index, is_tile)?;
+        self.decode_raw_chunk_bytes(
+            raw,
+            chunk_index,
+            chunk_w,
+            chunk_h,
+            spp_chunk,
+            expected_usize,
+            packed_ycbcr,
+            mode,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn decode_raw_chunk_bytes(
+        &mut self,
+        mut raw: Vec<u8>,
+        chunk_index: u32,
+        chunk_w: u32,
+        chunk_h: u32,
+        spp_chunk: u16,
+        expected_usize: usize,
+        packed_ycbcr: bool,
+        mode: ChunkMode,
+    ) -> CoreResult<Vec<u8>> {
+        let bps = self.info.bits_per_sample_scalar();
+        let compression = self.info.compression;
+        let fill_order = self.info.fill_order;
 
         match compression {
             1 | 32773 | 2 | 3 => {
-                let mut raw = self.read_raw_chunk_vec(chunk_index, is_tile)?;
                 if fill_order == 2 {
                     reverse_bits_bytes(&mut raw);
                 }
@@ -1877,7 +1950,6 @@ impl<R: Read + Seek> TiffDocument<R> {
                 Ok(decoded)
             }
             32809 => {
-                let mut raw = self.read_raw_chunk_vec(chunk_index, is_tile)?;
                 if fill_order == 2 {
                     reverse_bits_bytes(&mut raw);
                 }
@@ -1888,7 +1960,6 @@ impl<R: Read + Seek> TiffDocument<R> {
                 )
             }
             34676 | 34677 => {
-                let mut raw = self.read_raw_chunk_vec(chunk_index, is_tile)?;
                 if fill_order == 2 {
                     reverse_bits_bytes(&mut raw);
                 }
@@ -1899,8 +1970,8 @@ impl<R: Read + Seek> TiffDocument<R> {
                 }
             }
             4 | 5 | 7 | 8 | 32946 | 50000 | 50001 => self.decode_via_image_tiff(
+                raw,
                 chunk_index,
-                is_tile,
                 chunk_w,
                 chunk_h,
                 spp_chunk,
@@ -1916,8 +1987,8 @@ impl<R: Read + Seek> TiffDocument<R> {
     #[allow(clippy::too_many_arguments)]
     fn decode_via_image_tiff(
         &mut self,
+        mut raw: Vec<u8>,
         chunk_index: u32,
-        is_tile: bool,
         chunk_w: u32,
         chunk_h: u32,
         spp_chunk: u16,
@@ -1938,10 +2009,14 @@ impl<R: Read + Seek> TiffDocument<R> {
             && spp_chunk == 3
             && self.geometry.upsampled;
         if (packed_ycbcr && compression == 7) || upsampled_jpeg_ycbcr {
+            if packed_ycbcr && compression == 7 && mode == ChunkMode::Encoded && bps == 8 {
+                if let Some(packed) = self.decode_raw_jpeg_ycbcr(&raw, chunk_w, chunk_h, hs, vs) {
+                    return Ok(packed);
+                }
+            }
             // JPEG YCbCr: decode the full up-sampled triples, then either
             // convert in-place to RGB (JPEGCOLORMODE_RGB) or repack into
             // C's packed block format (Encoded without upsampling).
-            let raw = self.read_raw_chunk_vec(chunk_index, is_tile)?;
             let full_expected = full_chunk_size(chunk_w, chunk_h, spp_chunk, bps);
             let mut full = self.synthetic_decode(
                 raw,
@@ -1977,7 +2052,6 @@ impl<R: Read + Seek> TiffDocument<R> {
         if packed_ycbcr {
             // Non-JPEG packed YCbCr: read the packed bytes through a
             // synthetic image whose rows are the packed block-rows.
-            let mut raw = self.read_raw_chunk_vec(chunk_index, is_tile)?;
             if fill_order == 2 {
                 reverse_bits_bytes(&mut raw);
             }
@@ -2006,7 +2080,6 @@ impl<R: Read + Seek> TiffDocument<R> {
             );
         }
 
-        let mut raw = self.read_raw_chunk_vec(chunk_index, is_tile)?;
         // libtiff bit-reverses the stored (compressed) bytes when
         // FillOrder=2, for every codec except JPEG (TIFF_NOBITREV).
         if fill_order == 2 && compression != 7 {
@@ -2167,13 +2240,55 @@ impl<R: Read + Seek> TiffDocument<R> {
             jpeg_tables: jpeg_tables.as_deref(),
             raw: &raw,
         });
-        let mut synth = Decoder::new(Cursor::new(file))?;
+        let limits = build_tiff_limits(&self.options);
+        let mut synth = Decoder::new(Cursor::new(file))?.with_limits(limits);
         let row = row_bytes(width, spp, bps);
-        let mut buf = vec![0u8; row * height as usize];
+        let buf_len = row
+            .checked_mul(height as usize)
+            .ok_or(TiffCoreError::LimitsExceeded("synthetic decode size overflow".to_string()))?;
+        self.check_alloc(u64::try_from(buf_len).unwrap_or(u64::MAX))?;
+        let mut buf = vec![0u8; buf_len];
         synth.read_chunk_bytes(0, &mut buf)?;
         buf.resize(expected, 0);
         buf.truncate(expected);
         Ok(buf)
+    }
+
+    fn decode_raw_jpeg_ycbcr(
+        &self,
+        raw: &[u8],
+        width: u32,
+        height: u32,
+        hs: u16,
+        vs: u16,
+    ) -> Option<Vec<u8>> {
+        let merged;
+        let slice: &[u8] = if let Some(tables) = self.jpeg_tables_bytes() {
+            if tables.len() >= 4
+                && tables.ends_with(&[0xff, 0xd9])
+                && raw.starts_with(&[0xff, 0xd8])
+            {
+                let mut buf = Vec::with_capacity(tables.len() + raw.len());
+                buf.extend_from_slice(&tables[..tables.len() - 2]);
+                buf.extend_from_slice(&raw[2..]);
+                merged = buf;
+                &merged
+            } else {
+                raw
+            }
+        } else {
+            raw
+        };
+        let cursor = zune_jpeg::zune_core::bytestream::ZCursor::new(slice);
+        let mut decoder = zune_jpeg::JpegDecoder::new(cursor);
+        let opts = decoder
+            .options()
+            .set_max_width(width as usize)
+            .set_max_height(height as usize);
+        decoder.set_options(opts);
+        decoder
+            .decode_raw_ycbcr_tiff_packed(width as usize, height as usize, hs as usize, vs as usize)
+            .ok()
     }
 
     fn jpeg_tables_bytes(&self) -> Option<Vec<u8>> {
@@ -3146,13 +3261,24 @@ fn repack_ycbcr(full: &[u8], width: u32, height: u32, hs: u16, vs: u16) -> Vec<u
     };
     for by in 0..blocks_ver {
         for bx in 0..blocks_hor {
+            let mut cb_sum = 0u32;
+            let mut cr_sum = 0u32;
+            let mut n = 0u32;
             for dy in 0..vs {
                 for dx in 0..hs {
-                    out.push(px(bx * hs + dx, by * vs + dy, 0));
+                    let x = bx * hs + dx;
+                    let y = by * vs + dy;
+                    out.push(px(x, y, 0));
+                    if x < width && y < height {
+                        cb_sum += u32::from(px(x, y, 1));
+                        cr_sum += u32::from(px(x, y, 2));
+                        n += 1;
+                    }
                 }
             }
-            out.push(px(bx * hs, by * vs, 1));
-            out.push(px(bx * hs, by * vs, 2));
+            let n = n.max(1);
+            out.push(((cb_sum + n / 2) / n) as u8);
+            out.push(((cr_sum + n / 2) / n) as u8);
         }
     }
     out

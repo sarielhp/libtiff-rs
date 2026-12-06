@@ -193,9 +193,12 @@ static void tiff_forward_handler(TIFF *tif, void *handle, int is_error,
         if (extr != NULL)
         {
             va_copy(aq, ap);
-            (void)extr(tif, user_data, module, fmt, aq);
+            int handled = extr(tif, user_data, module, fmt, aq);
             va_end(aq);
-            invoked = 1;
+            if (handled != 0)
+            {
+                return;
+            }
         }
     }
     {

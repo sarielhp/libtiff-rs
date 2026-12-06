@@ -827,9 +827,9 @@ pub extern "C" fn _TIFFComputeBitOffset(
 #[no_mangle]
 pub extern "C" fn _TIFFClampDoubleToUInt32(v: f64) -> u32 {
     guard(0, || {
-        if v.is_nan() || v <= 0.0 {
+        if v <= 0.0 {
             0
-        } else if v >= u32::MAX as f64 {
+        } else if v.is_nan() || v >= u32::MAX as f64 {
             u32::MAX
         } else {
             v as u32
@@ -1031,7 +1031,7 @@ mod tests {
         assert_eq!(_TIFFComputeRowSize64(std::ptr::null_mut(), 17, 1, 1, std::ptr::null()), 3);
         assert_eq!(_TIFFComputeRowOffset(std::ptr::null_mut(), 64, 5, std::ptr::null()), 320);
         assert_eq!(_TIFFComputeBitOffset(std::ptr::null_mut(), 5, 3, 8, std::ptr::null()), 120);
-        assert_eq!(_TIFFClampDoubleToUInt32(f64::NAN), 0);
+        assert_eq!(_TIFFClampDoubleToUInt32(f64::NAN), u32::MAX);
         assert_eq!(_TIFFClampDoubleToUInt32(-5.0), 0);
         assert_eq!(_TIFFClampDoubleToUInt32(1e20), u32::MAX);
         assert_eq!(_TIFFClampDoubleToUInt32(42.7), 42);

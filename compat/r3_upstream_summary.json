@@ -31,10 +31,10 @@
       },
       "rust": {
         "command": "/tmp/sariel/libtiff/r3_upstream/raw_decode",
-        "exit_status": 1,
+        "exit_status": 0,
         "stdout": "",
-        "stderr": "Cluster 64 did not match expected results.\nExpect:   0   0   134   119\n          9   6\n   Got:   0   0   135   124\n          9   6\n",
-        "passed": false
+        "stderr": "",
+        "passed": true
       }
     },
     "r3_api_suite": {
@@ -341,7 +341,7 @@
     },
     "raw_decode": {
       "system_passed": true,
-      "rust_passed": false
+      "rust_passed": true
     },
     "divergences": [
 

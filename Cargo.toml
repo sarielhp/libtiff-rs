@@ -1,4 +1,9 @@
 [workspace]
 resolver = "2"
 members = ["crates/tiff-core", "crates/tiff-ffi"]
-exclude = ["fuzz/r1-adapter", "upstream"]
+exclude = ["fuzz/r1-adapter", "upstream", "vendor"]
+
+[patch.crates-io]
+image-webp = { path = "vendor/image-webp" }
+zune-jpeg = { path = "vendor/zune-jpeg" }
+fax = { path = "vendor/fax" }
