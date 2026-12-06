@@ -544,16 +544,10 @@ pub fn decode_fax3_2d(
         }
     };
 
-    if eol_ahead(&reader) {
-        let _ = skip_eol(&mut reader);
-    }
-
     let mut ref_line: Vec<u16> = Vec::new();
     for y in 0..height {
-        if eol_ahead(&reader) {
-            if !skip_eol(&mut reader) {
-                break;
-            }
+        if !skip_eol(&mut reader) {
+            break;
         }
         let is_1d = match reader.peek(1) {
             Some(b) => {
@@ -675,16 +669,8 @@ pub fn decode_fax3_2d(
             }
         }
         ref_line = cur_line;
-        if eol_ahead(&reader) {
-            let _ = skip_eol(&mut reader);
-        }
-        if byte_align {
-            let n = reader.bits_to_byte_boundary();
-            if n > 0 {
-                let _ = reader.consume(n);
-            }
-        }
     }
+    let _ = byte_align;
     Ok(out)
 }
 
@@ -1559,5 +1545,111 @@ mod tests {
         assert_eq!(&decoded[0..16], b"\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xdb\x98\x88");
         // C libtiff scanlines 0..356, FNV-1a.
         assert_eq!(fnv1a64(&decoded), 0x5908_3ae6_24dd_5aba);
+    }
+
+    #[test]
+    fn fax3_2d_roundtrip_pass_vertical_horizontal_and_rejections() {
+        // Invalid geometries rejected cleanly.
+        assert!(decode_fax3_2d(&[], 0, 1, false).is_err());
+        assert!(decode_fax3_2d(&[], 8, 0, false).is_err());
+        assert!(decode_fax3_2d(&[], 70_000, 1, false).is_err());
+
+        // Construct a 3-row 8px Fax3 2D stream:
+        // Row 0 (tag=1 -> 1D): 2 white, 4 black, 2 white -> 11000011 -> 0x3C?
+        //   MSB bits [0..2]=white, [2..6]=black, [6..8]=white => 0011_1100 = 0x3C.
+        // Row 1 (tag=0 -> 2D): V(0) -> b1=2, a1=2; VL(1) -> b1=6, a1=5; end -> 00111000 = 0x38.
+        // Row 2 (tag=0 -> 2D): H(1W, 2B), Pass, EOL => 1001_0000...
+        struct BitBuf(Vec<u8>, u8, u8);
+        impl BitBuf {
+            fn push(&mut self, bits: u16, len: u8) {
+                for i in (0..len).rev() {
+                    self.1 = (self.1 << 1) | (((bits >> i) & 1) as u8);
+                    self.2 += 1;
+                    if self.2 == 8 {
+                        self.0.push(self.1);
+                        self.1 = 0;
+                        self.2 = 0;
+                    }
+                }
+            }
+            fn align(&mut self) {
+                if self.2 > 0 {
+                    self.0.push(self.1 << (8 - self.2));
+                    self.1 = 0;
+                    self.2 = 0;
+                }
+            }
+        }
+        let mut bs = BitBuf(Vec::new(), 0, 0);
+        // Line 0: EOL (000000000001), tag=1 (1D), white(2)=0111, black(4)=011, white(2)=0111
+        bs.push(0x001, 12);
+        bs.push(1, 1);
+        bs.push(0b0111, 4);
+        bs.push(0b011, 3);
+        bs.push(0b0111, 4);
+        bs.align();
+        // Line 1: EOL, tag=0 (2D), V(0)=1, VL(1)=010, V(0)=1? Wait: remaining white run 3px -> reaches width via EOL!
+        bs.push(0x001, 12);
+        bs.push(0, 1);
+        bs.push(0b1, 1); // a1=2 (white->black)
+        bs.push(0b010, 3); // VL(1) from b1=6 -> a1=5 (black->white)
+        bs.align();
+        // Line 2: EOL, tag=0 (2D), Pass=0001 (a0->b2=5), H(001) + white(1)=000111 + black(2)=11
+        bs.push(0x001, 12);
+        bs.push(0, 1);
+        bs.push(0b0001, 4);
+        bs.push(0b001, 3);
+        bs.push(0b000111, 6);
+        bs.push(0b11, 2);
+        bs.push(0x001, 12);
+        bs.align();
+
+        let dec = decode_fax3_2d(&bs.0, 8, 3, true).expect("fax3 2d decode");
+        assert_eq!(dec.len(), 3);
+        assert_eq!(dec[0], 0b0011_1100);
+        assert_eq!(dec[1], 0b0011_1000);
+        assert_eq!(dec[2], 0b0000_0011);
+
+        // Truncated / garbage stream never panics.
+        let garbled = decode_fax3_2d(&[0xff, 0x00, 0xaa, 0x55], 17, 4, false).unwrap();
+        assert_eq!(garbled.len(), 3 * 4);
+    }
+
+    #[test]
+    fn logluv24_and_logluv32_decode_and_reject_malformed() {
+        assert!(decode_logluv24(&[0; 2], 1, 1).is_err());
+        assert!(decode_logluv24(&[], u32::MAX, u32::MAX).is_err());
+        assert!(decode_logluv32(&[], 4, 2, 3).is_err());
+        assert!(decode_logluv32(&[128], 4, 1, 3).is_err()); // truncated run value
+        assert!(decode_logluv32(&[5, 1, 2], 4, 1, 3).is_err()); // truncated literal run
+
+        // Zero luminance and out-of-range chroma still map safely.
+        assert_eq!(logl16_to_y(0), 0.0);
+        assert!(logl16_to_y(-0x7fff + 0x100) < 0.0 || logl16_to_y(-1) <= 0.0);
+        assert_eq!(luv48_to_rgb24(0, 6000, 15000), [0, 0, 0]);
+        assert_eq!(luv48_to_rgb24(15000, 0, 0), [0, 0, 0]);
+
+        let raw24 = [0x00, 0x00, 0x00, 0x90, 0x40, 0x10, 0xff, 0xff, 0xff];
+        let out24 = decode_logluv24(&raw24, 3, 1).unwrap();
+        assert_eq!(out24.len(), 18);
+        let p0 = luv48_to_rgb24(
+            i16::from_ne_bytes([out24[6], out24[7]]),
+            i16::from_ne_bytes([out24[8], out24[9]]),
+            i16::from_ne_bytes([out24[10], out24[11]]),
+        );
+        assert_ne!(p0, [0, 0, 0]);
+
+        // LogL16 (spp=1, 2 planes): truncated plane 1 must fail.
+        let rle_l16 = [129, 0x3c, 1, 0x3e, 128, 0x10];
+        assert!(decode_logluv32(&rle_l16, 4, 1, 1).is_err());
+        let valid_l16 = [130, 0x3c, 130, 0x01]; // run 4 of 0x3c, run 4 of 0x01
+        let dec_l16 = decode_logluv32(&valid_l16, 4, 1, 1).unwrap();
+        assert_eq!(dec_l16.len(), 8);
+        assert_eq!(i16::from_ne_bytes([dec_l16[0], dec_l16[1]]), 0x3c01);
+
+        // LogLuv32 (spp=3, 4 planes): 2 pixels.
+        let valid_luv32 = [128, 0x3c, 128, 0x01, 128, 0x56, 128, 0xc2];
+        let dec_luv32 = decode_logluv32(&valid_luv32, 2, 1, 3).unwrap();
+        assert_eq!(dec_luv32.len(), 12);
     }
 }

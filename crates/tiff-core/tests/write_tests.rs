@@ -315,3 +315,62 @@ fn defer_force_striles_raw_append_and_custom_dir() {
     assert_eq!(rdoc.current_directory(), 0);
     assert_eq!(rdoc.get_field(256).unwrap().as_ascii(), Some("*Custom1"));
 }
+
+#[test]
+fn write_scanline_handles_geometry_change_mid_strip_without_panic() {
+    let mut cursor = Cursor::new(Vec::<u8>::new());
+    {
+        let mut doc = TiffDocument::open_write(&mut cursor, "w").unwrap();
+        doc.set_field(256, TagValue::U32(2)).unwrap();
+        doc.set_field(257, TagValue::U32(4)).unwrap();
+        doc.set_field(258, TagValue::U16(8)).unwrap();
+        doc.set_field(277, TagValue::U16(1)).unwrap();
+        doc.set_field(259, TagValue::U16(1)).unwrap();
+        doc.set_field(262, TagValue::U16(1)).unwrap();
+        doc.set_field(278, TagValue::U32(4)).unwrap();
+        doc.write_scanline(&[10u8, 20u8], 0, 0).unwrap();
+
+        // Grow width and change samples per pixel mid-strip before row 1.
+        doc.set_field(256, TagValue::U32(15)).unwrap();
+        doc.set_field(277, TagValue::U16(3)).unwrap();
+        doc.set_field(262, TagValue::U16(2)).unwrap();
+        let row = vec![0x5Au8; 45];
+        doc.write_scanline(&row, 1, 0).unwrap();
+        doc.write_scanline(&row, 2, 0).unwrap();
+        doc.write_scanline(&row, 3, 0).unwrap();
+        doc.finish_write().unwrap();
+    }
+
+    let bytes = cursor.into_inner();
+    let rdoc = TiffDocument::open(Cursor::new(bytes)).unwrap();
+    assert_eq!(rdoc.info().width, 15);
+    assert_eq!(rdoc.info().height, 4);
+}
+
+#[test]
+fn set_directory_rw_skips_uncommitted_empty_new_directory() {
+    let mut cursor = Cursor::new(Vec::<u8>::new());
+    {
+        let mut doc = TiffDocument::open_write(&mut cursor, "w").unwrap();
+        doc.set_field(256, TagValue::U32(4)).unwrap();
+        doc.set_field(257, TagValue::U32(2)).unwrap();
+        doc.set_field(258, TagValue::U16(8)).unwrap();
+        doc.set_field(277, TagValue::U16(1)).unwrap();
+        doc.set_field(259, TagValue::U16(1)).unwrap();
+        doc.set_field(278, TagValue::U32(2)).unwrap();
+        doc.write_encoded_strip(0, &[1u8; 8]).unwrap();
+        doc.write_directory().unwrap();
+
+        // Populate metadata on uncommitted dir 1 without writing pixels or WriteDirectory.
+        doc.set_field(256, TagValue::U32(12)).unwrap();
+        doc.set_field(257, TagValue::U32(12)).unwrap();
+        doc.set_directory_rw(0).unwrap();
+        doc.rewrite_directory().unwrap();
+        doc.finish_write().unwrap();
+    }
+
+    let bytes = cursor.into_inner();
+    let mut rdoc = TiffDocument::open(Cursor::new(bytes)).unwrap();
+    assert_eq!(rdoc.number_of_directories().unwrap(), 1);
+    assert_eq!(rdoc.info().width, 4);
+}

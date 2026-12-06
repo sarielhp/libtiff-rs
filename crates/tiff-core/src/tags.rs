@@ -371,9 +371,26 @@ impl IfdTagMap {
         self.u16_at_or(TIFFTAG_ORIENTATION, 0, 1)
     }
 
-    /// `SampleFormat` for `sample` (default `1`).
+/// Map obsolete SGI `DataType` (tag 32996) values to `SampleFormat` (tag 339).
+pub fn map_sgi_datatype_to_sample_format(sgi_dt: u16) -> u16 {
+    match sgi_dt {
+        0 => 4, // VOID
+        1 => 2, // INT
+        2 => 1, // UINT
+        3 => 3, // IEEEFP
+        _ => 1,
+    }
+}
+
+/// `SampleFormat` for `sample` (default `1`, checking obsolete SGI `DataType` tag `32996` when absent).
     pub fn sample_format_at(&self, sample: usize) -> u16 {
-        self.u16_at_or(TIFFTAG_SAMPLEFORMAT, sample, 1)
+        if let Some(v) = self.values.get(&TIFFTAG_SAMPLEFORMAT) {
+            return v.as_u16_at(sample).unwrap_or(1);
+        }
+        if let Some(sgi_dt) = self.get_u16(TIFFTAG_DATATYPE) {
+            return Self::map_sgi_datatype_to_sample_format(sgi_dt);
+        }
+        1
     }
 
     /// `SampleFormat` of sample 0 (default `1`).
@@ -708,5 +725,19 @@ mod tests {
         assert_eq!(tags, vec![256, 257]);
         assert_eq!(m.remove(TIFFTAG_IMAGEWIDTH), Some(TagValue::U32(640)));
         assert!(!m.contains(TIFFTAG_IMAGEWIDTH));
+    }
+
+    #[test]
+    fn datatype_32996_maps_sample_format() {
+        for (dt, expected) in [(0u16, 4u16), (1, 2), (2, 1), (3, 3), (9, 1)] {
+            let m = map_with(&[(TIFFTAG_DATATYPE, TagValue::U16(dt))]);
+            assert_eq!(m.sample_format(), expected);
+            assert_eq!(m.get_defaulted(TIFFTAG_SAMPLEFORMAT), Some(TagValue::U16(expected)));
+        }
+        let explicit = map_with(&[
+            (TIFFTAG_DATATYPE, TagValue::U16(0)),
+            (TIFFTAG_SAMPLEFORMAT, TagValue::U16(3)),
+        ]);
+        assert_eq!(explicit.sample_format(), 3);
     }
 }

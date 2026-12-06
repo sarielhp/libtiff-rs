@@ -1,0 +1,6 @@
+{
+  global:
+    r5_c_exec;
+  local:
+    *;
+};

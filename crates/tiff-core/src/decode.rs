@@ -2483,7 +2483,11 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
         };
         let data_len = rows_written as usize * scanline;
         let state_mut = self.write_state.as_mut().unwrap();
-        let plain = state_mut.cur_strip_data[..data_len.min(state_mut.cur_strip_data.len())].to_vec();
+        let mut plain =
+            state_mut.cur_strip_data[..data_len.min(state_mut.cur_strip_data.len())].to_vec();
+        if plain.len() < data_len {
+            plain.resize(data_len, 0);
+        }
         let big_endian = state_mut.mode.big_endian;
         let zip_quality = state_mut.zip_quality;
         let jpeg_quality = state_mut.jpeg_quality;
@@ -2592,15 +2596,31 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
         if need_switch {
             self.flush_pending_scanline_strip()?;
         }
+        let need_len = (strip_rows as usize)
+            .checked_mul(scanline)
+            .ok_or(TiffCoreError::InvalidGeometry("strip buffer overflow"))?;
         let state = self.write_state.as_mut().unwrap();
         if state.cur_strip_idx != Some(strip) {
             state.cur_strip_idx = Some(strip);
-            state.cur_strip_data = vec![0u8; strip_rows as usize * scanline];
+            state.cur_strip_data = vec![0u8; need_len];
             state.cur_strip_rows_written = 0;
+        } else if state.cur_strip_data.len() != need_len {
+            // Reallocate safely if tags resized the image or strip geometry mid-strip.
+            state.cur_strip_data.resize(need_len, 0);
         }
         let within = (row - in_plane * eff_rps) as usize;
-        let start = within * scanline;
-        state.cur_strip_data[start..start + scanline].copy_from_slice(&data[..scanline]);
+        let start = within
+            .checked_mul(scanline)
+            .ok_or(TiffCoreError::InvalidGeometry("scanline offset overflow"))?;
+        let end = start
+            .checked_add(scanline)
+            .ok_or(TiffCoreError::InvalidGeometry("scanline end overflow"))?;
+        if end > state.cur_strip_data.len() {
+            return Err(TiffCoreError::InvalidGeometry(
+                "scanline write exceeds strip buffer",
+            ));
+        }
+        state.cur_strip_data[start..end].copy_from_slice(&data[..scanline]);
         state.cur_strip_rows_written = state.cur_strip_rows_written.max(within as u32 + 1);
         state.dirty = true;
         Ok(())
@@ -2935,39 +2955,35 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
         self.write_dir_inner(false, true)
     }
 
-    /// Switch to directory `n` in write/update mode, flushing pending edits first.
-    pub fn set_directory_rw(&mut self, n: u32) -> CoreResult<()> {
-        if self
-            .write_state
-            .as_ref()
-            .is_some_and(|s| s.dirty && !s.custom_mode)
-        {
+    fn flush_dirty_write_dir_for_switch(&mut self) -> CoreResult<()> {
+        let should_flush = self.write_state.as_ref().is_some_and(|s| {
+            s.dirty
+                && !s.custom_mode
+                && (s.active_existing_dir.is_some()
+                    || s.flushed_link_pos.is_some()
+                    || s.strile_offsets.iter().any(|&o| o != 0))
+        });
+        if should_flush {
             self.rewrite_directory()?;
         }
+        Ok(())
+    }
+
+    /// Switch to directory `n` in write/update mode, flushing pending edits first.
+    pub fn set_directory_rw(&mut self, n: u32) -> CoreResult<()> {
+        self.flush_dirty_write_dir_for_switch()?;
         self.set_directory(n)
     }
 
     /// Advance to the next directory in write/update mode, flushing pending edits first.
     pub fn next_image_rw(&mut self) -> CoreResult<bool> {
-        if self
-            .write_state
-            .as_ref()
-            .is_some_and(|s| s.dirty && !s.custom_mode)
-        {
-            self.rewrite_directory()?;
-        }
+        self.flush_dirty_write_dir_for_switch()?;
         self.next_image()
     }
 
     /// Seek to the last directory in write/update mode, flushing pending edits first.
     pub fn last_directory_rw(&mut self) -> CoreResult<u32> {
-        if self
-            .write_state
-            .as_ref()
-            .is_some_and(|s| s.dirty && !s.custom_mode)
-        {
-            self.rewrite_directory()?;
-        }
+        self.flush_dirty_write_dir_for_switch()?;
         self.last_directory()
     }
 
@@ -3710,6 +3726,8 @@ fn build_info(
         if !v.is_empty() {
             info.sample_format = v;
         }
+    } else if let Some(sgi_dt) = u16_one(32996) {
+        info.sample_format = vec![crate::tags::IfdTagMap::map_sgi_datatype_to_sample_format(sgi_dt)];
     }
     info.min_sample_value = u16_one(T_MINIMUMVALUE).unwrap_or(0);
     info.resolution_unit = values
@@ -4066,6 +4084,8 @@ pub(crate) fn build_info_from_tags(tags: &BTreeMap<u32, TagValue>) -> DirectoryI
         if !v.is_empty() {
             info.sample_format = v;
         }
+    } else if let Some(sgi_dt) = u16_one(32996) {
+        info.sample_format = vec![crate::tags::IfdTagMap::map_sgi_datatype_to_sample_format(sgi_dt)];
     }
     info.min_sample_value = u16_one(T_MINIMUMVALUE).unwrap_or(0);
     info.resolution_unit = u16_one(296).unwrap_or(2);

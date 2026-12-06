@@ -933,3 +933,107 @@ core::arch::global_asm!(".symver _TIFFComputeBitOffset,_TIFFComputeBitOffset@@LI
 core::arch::global_asm!(".symver _TIFFClampDoubleToUInt32,_TIFFClampDoubleToUInt32@@LIBTIFF_4.5");
 core::arch::global_asm!(".symver _TIFFCheckMalloc,_TIFFCheckMalloc@@LIBTIFF_4.1");
 core::arch::global_asm!(".symver _TIFFCheckRealloc,_TIFFCheckRealloc@@LIBTIFF_4.1");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ycbcr_and_cielab_color_conversion_roundtrips() {
+        let roundup = (std::mem::size_of::<CYCbCrToRGB>() + 7) & !7usize;
+        let bytes = roundup + 1024 + 5 * 256 * std::mem::size_of::<i32>();
+        let mut backing = vec![0u8; bytes + 16];
+        let ptr = backing.as_mut_ptr() as *mut CYCbCrToRGB;
+        assert_eq!(TIFFYCbCrToRGBInit(ptr, std::ptr::null_mut(), std::ptr::null_mut()), 0);
+        let (mut r, mut g, mut b) = (0u32, 0u32, 0u32);
+        TIFFYCbCrtoRGB(ptr, 235, 128, 128, &mut r, &mut g, &mut b);
+        assert!((230..=240).contains(&r));
+        assert!((230..=240).contains(&g));
+        assert!((230..=240).contains(&b));
+        TIFFYCbCrtoRGB(ptr, 0, 128, 128, &mut r, &mut g, &mut b);
+        assert_eq!((r, g, b), (0, 0, 0));
+
+        let mut cielab = std::mem::MaybeUninit::<CCIELabToRGB>::zeroed();
+        assert_eq!(
+            TIFFCIELabToRGBInit(cielab.as_mut_ptr(), std::ptr::null(), std::ptr::null_mut()),
+            0
+        );
+        let (mut x, mut y, mut z) = (0.0f32, 0.0f32, 0.0f32);
+        TIFFCIELabToXYZ(cielab.as_mut_ptr(), 255, 0, 0, &mut x, &mut y, &mut z);
+        assert!(y > 90.0 && x > 90.0 && z > 100.0);
+        TIFFXYZToRGB(cielab.as_mut_ptr(), x, y, z, &mut r, &mut g, &mut b);
+        assert!((90..=105).contains(&r) && (95..=105).contains(&g) && (105..=115).contains(&b));
+        TIFFCIELabToXYZ(cielab.as_mut_ptr(), 1, -100, 100, &mut x, &mut y, &mut z);
+        assert!(y < 2.0);
+        TIFFXYZToRGB(cielab.as_mut_ptr(), 300.0, 300.0, 300.0, &mut r, &mut g, &mut b);
+        assert_eq!((r, g, b), (255, 255, 255));
+    }
+
+    #[test]
+    fn swab_bitrev_alloc_and_checked_math_helpers() {
+        let mut s = 0x1234u16;
+        TIFFSwabShort(&mut s);
+        assert_eq!(s, 0x3412);
+        let mut l = 0x1234_5678u32;
+        TIFFSwabLong(&mut l);
+        assert_eq!(l, 0x7856_3412);
+        let mut l8 = 0x0102_0304_0506_0708u64;
+        TIFFSwabLong8(&mut l8);
+        assert_eq!(l8, 0x0807_0605_0403_0201);
+        let mut fl = 1.5f32;
+        TIFFSwabFloat(&mut fl);
+        TIFFSwabFloat(&mut fl);
+        assert_eq!(fl, 1.5f32);
+        let mut db = -2.25f64;
+        TIFFSwabDouble(&mut db);
+        TIFFSwabDouble(&mut db);
+        assert_eq!(db, -2.25f64);
+
+        let mut shorts = [0x0102u16, 0x0304];
+        TIFFSwabArrayOfShort(shorts.as_mut_ptr(), 2);
+        assert_eq!(shorts, [0x0201, 0x0403]);
+        let mut longs = [0x0102_0304u32, 0x0506_0708];
+        TIFFSwabArrayOfLong(longs.as_mut_ptr(), 2);
+        assert_eq!(longs, [0x0403_0201, 0x0807_0605]);
+        let mut triples = [1u8, 2, 3, 4, 5, 6];
+        TIFFSwabArrayOfTriples(triples.as_mut_ptr(), 2);
+        assert_eq!(triples, [3, 2, 1, 6, 5, 4]);
+
+        let rev = TIFFGetBitRevTable(1);
+        let id = TIFFGetBitRevTable(0);
+        // SAFETY: both tables are static 256-byte LUTs.
+        unsafe {
+            assert_eq!(*rev.add(0b1011_0000), 0b0000_1101);
+            assert_eq!(*id.add(0xAB), 0xAB);
+        }
+        let mut bits = [0b1000_0000u8, 0b1111_0000];
+        TIFFReverseBits(bits.as_mut_ptr(), 2);
+        assert_eq!(bits, [0b0000_0001, 0b0000_1111]);
+
+        let buf = _TIFFCheckMalloc(std::ptr::null_mut(), 4, 8, std::ptr::null());
+        assert!(!buf.is_null());
+        _TIFFmemset(buf, 0x2A, 32);
+        let buf2 = _TIFFcalloc(4, 8);
+        assert!(!buf2.is_null());
+        assert_ne!(_TIFFmemcmp(buf, buf2, 32), 0);
+        _TIFFmemcpy(buf2, buf, 32);
+        assert_eq!(_TIFFmemcmp(buf, buf2, 32), 0);
+        let grown = _TIFFCheckRealloc(std::ptr::null_mut(), buf, 8, 8, std::ptr::null());
+        assert!(!grown.is_null());
+        _TIFFfree(grown);
+        _TIFFfree(buf2);
+
+        assert_eq!(_TIFFAdd64(std::ptr::null_mut(), 10, 20, std::ptr::null()), 30);
+        assert_eq!(_TIFFAdd64(std::ptr::null_mut(), u64::MAX, 1, std::ptr::null()), 0);
+        assert_eq!(_TIFFAddSSize(std::ptr::null_mut(), -1, 5, std::ptr::null()), 0);
+        assert_eq!(_TIFFCastUInt64ToSSize(std::ptr::null_mut(), u64::MAX, std::ptr::null()), 0);
+        assert_eq!(_TIFFCastUInt64ToUInt32(std::ptr::null_mut(), u64::MAX, std::ptr::null()), 0);
+        assert_eq!(_TIFFComputeRowSize64(std::ptr::null_mut(), 17, 1, 1, std::ptr::null()), 3);
+        assert_eq!(_TIFFComputeRowOffset(std::ptr::null_mut(), 64, 5, std::ptr::null()), 320);
+        assert_eq!(_TIFFComputeBitOffset(std::ptr::null_mut(), 5, 3, 8, std::ptr::null()), 120);
+        assert_eq!(_TIFFClampDoubleToUInt32(f64::NAN), 0);
+        assert_eq!(_TIFFClampDoubleToUInt32(-5.0), 0);
+        assert_eq!(_TIFFClampDoubleToUInt32(1e20), u32::MAX);
+        assert_eq!(_TIFFClampDoubleToUInt32(42.7), 42);
+    }
+}
