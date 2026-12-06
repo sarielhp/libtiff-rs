@@ -1,0 +1,15 @@
+[package]
+name = "tiff-ffi"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "tiff"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+tiff-core = { path = "../tiff-core" }
+libc = "0.2"
+
+[build-dependencies]
+cc = "1"

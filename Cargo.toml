@@ -1,0 +1,4 @@
+[workspace]
+resolver = "2"
+members = ["crates/tiff-core", "crates/tiff-ffi"]
+exclude = ["fuzz/r1-adapter", "upstream"]

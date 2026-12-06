@@ -1,0 +1,10 @@
+[package]
+name = "tiff-core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tiff = { path = "../../upstream/image-tiff", features = ["deflate", "fax", "jpeg", "lzw", "zstd", "webp"] }
+fax34 = { package = "fax", version = "0.2" }
+weezl = "0.1"
+half = "2.4"
