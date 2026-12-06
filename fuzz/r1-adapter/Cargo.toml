@@ -1,0 +1,14 @@
+[package]
+name = "r1-adapter"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "r1_adapter"
+crate-type = ["staticlib"]
+
+[dependencies]
+tiff = { path = "../../upstream/image-tiff", features = ["deflate", "fax", "jpeg", "lzw", "zstd", "webp"] }
+
+[profile.release]
+panic = "unwind"

@@ -1,0 +1,144 @@
+{
+  "total_files": 90,
+  "counts": {
+    "MATCH": 63,
+    "BOTH_ERROR": 0,
+    "UNSUPPORTED_BY_RUST": 15,
+    "C_OK_RUST_ERROR": 4,
+    "RUST_OK_C_ERROR": 1,
+    "TAG_MISMATCH": 6,
+    "PIXEL_MISMATCH": 1,
+    "PANIC": 0,
+    "CRASH": 0,
+    "ERROR": 0
+  },
+  "examples": {
+    "UNSUPPORTED_BY_RUST": [
+      {
+        "path": "upstream/image-tiff/tests/images/12bit.cropped.rgb.tiff",
+        "outcome": "UNSUPPORTED_BY_RUST",
+        "detail": "rust_status=1 c_ok=1"
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/12bit.cropped.tiff",
+        "outcome": "UNSUPPORTED_BY_RUST",
+        "detail": "rust_status=1 c_ok=1"
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/logluv-3c-16b.tiff",
+        "outcome": "UNSUPPORTED_BY_RUST",
+        "detail": "rust_status=1 c_ok=1"
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/palette-1c-1b.tiff",
+        "outcome": "UNSUPPORTED_BY_RUST",
+        "detail": "rust_status=1 c_ok=1"
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/palette-1c-4b.tiff",
+        "outcome": "UNSUPPORTED_BY_RUST",
+        "detail": "rust_status=1 c_ok=1"
+      }
+    ],
+    "MATCH": [
+      {
+        "path": "upstream/image-tiff/tests/images/bigtiff/BigTIFF.tif",
+        "outcome": "MATCH",
+        "detail": "pixels=12288 total_ifds=1"
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/bigtiff/BigTIFFLong.tif",
+        "outcome": "MATCH",
+        "detail": "pixels=12288 total_ifds=1"
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/bigtiff/BigTIFFMotorola.tif",
+        "outcome": "MATCH",
+        "detail": "pixels=12288 total_ifds=1"
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/cmyk-3c-16b.tiff",
+        "outcome": "MATCH",
+        "detail": "pixels=189656 total_ifds=1"
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/cmyk-3c-32b-float.tiff",
+        "outcome": "MATCH",
+        "detail": "pixels=6400 total_ifds=1"
+      }
+    ],
+    "PIXEL_MISMATCH": [
+      {
+        "path": "upstream/image-tiff/tests/images/extra_bits_rgb_8b.tiff",
+        "outcome": "PIXEL_MISMATCH",
+        "detail": "pixel_len c=256 rust=192 first_diff=3"
+      }
+    ],
+    "TAG_MISMATCH": [
+      {
+        "path": "upstream/image-tiff/tests/images/fax4.tiff",
+        "outcome": "TAG_MISMATCH",
+        "detail": "tag predictor c=0 rust=1"
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/imagemagick_group4.tiff",
+        "outcome": "TAG_MISMATCH",
+        "detail": "tag predictor c=0 rust=1"
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/quad-tile.jpg.tiff",
+        "outcome": "TAG_MISMATCH",
+        "detail": "tag predictor c=0 rust=1"
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/tiled-jpeg-rgb-u8.tif",
+        "outcome": "TAG_MISMATCH",
+        "detail": "tag predictor c=0 rust=1"
+      },
+      {
+        "path": "upstream/libtiff/test/images/quad-tile.jpg.tiff",
+        "outcome": "TAG_MISMATCH",
+        "detail": "tag predictor c=0 rust=1"
+      }
+    ],
+    "C_OK_RUST_ERROR": [
+      {
+        "path": "upstream/image-tiff/tests/images/quad-lzw-compat.tiff",
+        "outcome": "C_OK_RUST_ERROR",
+        "detail": "rust_status=2 c_pixels=589824"
+      },
+      {
+        "path": "upstream/libtiff/test/images/quad-lzw-compat.tiff",
+        "outcome": "C_OK_RUST_ERROR",
+        "detail": "rust_status=2 c_pixels=589824"
+      },
+      {
+        "path": "upstream/libtiff/test/images/test_ifd_loop_to_self.tif",
+        "outcome": "C_OK_RUST_ERROR",
+        "detail": "rust_status=2 c_pixels=400"
+      },
+      {
+        "path": "upstream/libtiff/test/images/webp_lossless_rgba_alpha_fully_opaque.tif",
+        "outcome": "C_OK_RUST_ERROR",
+        "detail": "rust_status=2 c_pixels=1600"
+      }
+    ],
+    "RUST_OK_C_ERROR": [
+      {
+        "path": "upstream/image-tiff/tests/images/tiled-jpeg-ycbcr.tif",
+        "outcome": "RUST_OK_C_ERROR",
+        "detail": "c_error=TIFFReadScanline failed rust_pixels=559878"
+      }
+    ]
+  },
+  "seed_corpus_count": 85,
+  "seed_corpus_dir": "/tmp/sariel/libtiff/corpus",
+  "artifacts_dir": "/tmp/sariel/libtiff/artifacts",
+  "fuzzing": {
+    "runs": 15725,
+    "exec_per_sec": 507,
+    "crashes": 0,
+    "exit_status": 0,
+    "signaled": false
+  }
+}

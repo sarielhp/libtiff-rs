@@ -1,0 +1,2064 @@
+{
+  "generated_from": {
+    "libtiff_path": "/usr/lib/x86_64-linux-gnu/libtiff.so.6",
+    "libtiff_command": "readelf --dyn-syms -W /usr/lib/x86_64-linux-gnu/libtiff.so.6",
+    "map_path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/libtiff/libtiff.map",
+    "consumer_command": "nm -D -u <consumer binary>"
+  },
+  "summary": {
+    "total_exports": 204,
+    "by_version": {
+      "LIBTIFF_4.0": 150,
+      "LIBTIFF_4.1": 24,
+      "LIBTIFF_4.2": 4,
+      "LIBTIFF_4.3": 0,
+      "LIBTIFF_4.4": 4,
+      "LIBTIFF_4.5": 11,
+      "LIBTIFF_4.6.1": 1,
+      "LIBTIFF_4.7.1": 1,
+      "LIBTIFF_4.7.2": 9
+    },
+    "by_tier": {
+      "tier1_core_read": 79,
+      "tier2_compat_extended": 28,
+      "tier3_hooks_infra": 55,
+      "tier4_write_deferred": 27,
+      "tier5_other": 15
+    },
+    "by_consumer": {
+      "pillow": 34,
+      "imagemagick": 45,
+      "gdal": 65,
+      "poppler": 5,
+      "libgeotiff": 16,
+      "qtiff": 22
+    },
+    "total_consumers": 6,
+    "libvips_installed": false,
+    "libvips_note": "libvips is not installed on this host.",
+    "tier5_imported_symbols": [
+      "TIFFSwabArrayOfLong"
+    ],
+    "total": 204,
+    "exports_by_version": {
+      "LIBTIFF_4.0": 150,
+      "LIBTIFF_4.1": 24,
+      "LIBTIFF_4.2": 4,
+      "LIBTIFF_4.3": 0,
+      "LIBTIFF_4.4": 4,
+      "LIBTIFF_4.5": 11,
+      "LIBTIFF_4.6.1": 1,
+      "LIBTIFF_4.7.1": 1,
+      "LIBTIFF_4.7.2": 9
+    },
+    "exports_by_tier": {
+      "tier1_core_read": 79,
+      "tier2_compat_extended": 28,
+      "tier3_hooks_infra": 55,
+      "tier4_write_deferred": 27,
+      "tier5_other": 15
+    },
+    "imports_by_consumer": {
+      "pillow": 34,
+      "imagemagick": 45,
+      "gdal": 65,
+      "poppler": 5,
+      "libgeotiff": 16,
+      "qtiff": 22
+    }
+  },
+  "consumers": {
+    "pillow": {
+      "path": "/usr/lib/python3/dist-packages/PIL/_imaging.cpython-314-x86_64-linux-gnu.so",
+      "exists": true,
+      "imported_count": 34,
+      "symbols": [
+        "TIFFCleanup",
+        "TIFFClientOpen",
+        "TIFFClose",
+        "TIFFComputeStrip",
+        "TIFFError",
+        "TIFFFdOpen",
+        "TIFFFieldDataType",
+        "TIFFFieldPassCount",
+        "TIFFFieldWriteCount",
+        "TIFFFindField",
+        "TIFFFlush",
+        "TIFFGetField",
+        "TIFFGetFieldDefaulted",
+        "TIFFGetVersion",
+        "TIFFIsTiled",
+        "TIFFMergeFieldInfo",
+        "TIFFRGBAImageBegin",
+        "TIFFRGBAImageEnd",
+        "TIFFRGBAImageGet",
+        "TIFFRGBAImageOK",
+        "TIFFReadEncodedStrip",
+        "TIFFReadTile",
+        "TIFFScanlineSize",
+        "TIFFScanlineSize64",
+        "TIFFSetField",
+        "TIFFSetSubDirectory",
+        "TIFFSetWarningHandler",
+        "TIFFSetWarningHandlerExt",
+        "TIFFStripSize",
+        "TIFFTileRowSize",
+        "TIFFTileSize",
+        "TIFFVSetField",
+        "TIFFWriteScanline",
+        "_TIFFmemcpy"
+      ]
+    },
+    "imagemagick": {
+      "path": "/usr/lib/x86_64-linux-gnu/ImageMagick-7.1.2/modules-Q16/coders/tiff.so",
+      "exists": true,
+      "imported_count": 45,
+      "symbols": [
+        "TIFFClientOpen",
+        "TIFFClientdata",
+        "TIFFClose",
+        "TIFFCurrentDirectory",
+        "TIFFDefaultStripSize",
+        "TIFFDefaultTileSize",
+        "TIFFFieldDataType",
+        "TIFFFieldWithTag",
+        "TIFFFlush",
+        "TIFFGetField",
+        "TIFFGetFieldDefaulted",
+        "TIFFGetReadProc",
+        "TIFFGetVersion",
+        "TIFFIsBigEndian",
+        "TIFFIsByteSwapped",
+        "TIFFIsCODECConfigured",
+        "TIFFIsTiled",
+        "TIFFMergeFieldInfo",
+        "TIFFNumberOfDirectories",
+        "TIFFNumberOfStrips",
+        "TIFFOpen",
+        "TIFFPrintDirectory",
+        "TIFFReadDirectory",
+        "TIFFReadEXIFDirectory",
+        "TIFFReadEncodedStrip",
+        "TIFFReadGPSDirectory",
+        "TIFFReadRGBAImage",
+        "TIFFReadRawStrip",
+        "TIFFReadScanline",
+        "TIFFReadTile",
+        "TIFFScanlineSize",
+        "TIFFSetDirectory",
+        "TIFFSetErrorHandler",
+        "TIFFSetField",
+        "TIFFSetTagExtender",
+        "TIFFSetWarningHandler",
+        "TIFFStripSize",
+        "TIFFSwabArrayOfLong",
+        "TIFFTileRowSize",
+        "TIFFTileSize",
+        "TIFFVStripSize",
+        "TIFFWriteDirectory",
+        "TIFFWriteRawStrip",
+        "TIFFWriteScanline",
+        "TIFFWriteTile"
+      ]
+    },
+    "gdal": {
+      "path": "/usr/lib/x86_64-linux-gnu/libgdal.so.39",
+      "exists": true,
+      "imported_count": 65,
+      "symbols": [
+        "TIFFClientOpenExt",
+        "TIFFClientdata",
+        "TIFFClose",
+        "TIFFCreateDirectory",
+        "TIFFCurrentDirOffset",
+        "TIFFDataWidth",
+        "TIFFDefaultStripSize",
+        "TIFFDeferStrileArrayWriting",
+        "TIFFErrorExt",
+        "TIFFFlush",
+        "TIFFFlushData",
+        "TIFFForceStrileArrayWriting",
+        "TIFFGetConfiguredCODECs",
+        "TIFFGetField",
+        "TIFFGetFieldDefaulted",
+        "TIFFGetSizeProc",
+        "TIFFGetStrileByteCount",
+        "TIFFGetStrileByteCountWithErr",
+        "TIFFGetStrileOffset",
+        "TIFFGetStrileOffsetWithErr",
+        "TIFFIsBigEndian",
+        "TIFFIsBigTIFF",
+        "TIFFIsByteSwapped",
+        "TIFFIsCODECConfigured",
+        "TIFFIsTiled",
+        "TIFFLastDirectory",
+        "TIFFMergeFieldInfo",
+        "TIFFNumberOfDirectories",
+        "TIFFNumberOfStrips",
+        "TIFFNumberOfTiles",
+        "TIFFOpenOptionsAlloc",
+        "TIFFOpenOptionsFree",
+        "TIFFOpenOptionsSetErrorHandlerExtR",
+        "TIFFOpenOptionsSetMaxCumulatedMemAlloc",
+        "TIFFOpenOptionsSetWarningHandlerExtR",
+        "TIFFRGBAImageOK",
+        "TIFFReadDirectory",
+        "TIFFReadEncodedStrip",
+        "TIFFReadEncodedTile",
+        "TIFFReadFromUserBuffer",
+        "TIFFReadRGBAStripExt",
+        "TIFFReadRGBATileExt",
+        "TIFFReadRawStrip",
+        "TIFFReadRawTile",
+        "TIFFReadScanline",
+        "TIFFRewriteDirectory",
+        "TIFFScanlineSize",
+        "TIFFSetDirectory",
+        "TIFFSetField",
+        "TIFFSetSubDirectory",
+        "TIFFSetTagExtender",
+        "TIFFSetWriteOffset",
+        "TIFFStripSize",
+        "TIFFTileSize",
+        "TIFFUnlinkDirectory",
+        "TIFFUnsetField",
+        "TIFFWriteBufferSetup",
+        "TIFFWriteCheck",
+        "TIFFWriteDirectory",
+        "TIFFWriteEncodedStrip",
+        "TIFFWriteEncodedTile",
+        "TIFFWriteRawStrip",
+        "TIFFWriteRawTile",
+        "TIFFWriteScanline",
+        "_TIFFfree"
+      ]
+    },
+    "poppler": {
+      "path": "/usr/lib/x86_64-linux-gnu/libpoppler.so.162",
+      "exists": true,
+      "imported_count": 5,
+      "symbols": [
+        "TIFFClose",
+        "TIFFDefaultStripSize",
+        "TIFFFdOpen",
+        "TIFFSetField",
+        "TIFFWriteScanline"
+      ]
+    },
+    "libgeotiff": {
+      "path": "/usr/lib/x86_64-linux-gnu/libgeotiff.so.5",
+      "exists": true,
+      "imported_count": 16,
+      "symbols": [
+        "TIFFClientOpen",
+        "TIFFClientOpenExt",
+        "TIFFClose",
+        "TIFFFdOpen",
+        "TIFFFdOpenExt",
+        "TIFFGetField",
+        "TIFFMergeFieldInfo",
+        "TIFFOpen",
+        "TIFFOpenExt",
+        "TIFFSetField",
+        "TIFFSetTagExtender",
+        "_TIFFfree",
+        "_TIFFmalloc",
+        "_TIFFmemcpy",
+        "_TIFFmemset",
+        "_TIFFrealloc"
+      ]
+    },
+    "qtiff": {
+      "path": "/usr/lib/x86_64-linux-gnu/qt6/plugins/imageformats/libqtiff.so",
+      "exists": true,
+      "imported_count": 22,
+      "symbols": [
+        "TIFFClientOpenExt",
+        "TIFFClose",
+        "TIFFDefaultStripSize",
+        "TIFFGetField",
+        "TIFFIsTiled",
+        "TIFFOpenOptionsAlloc",
+        "TIFFOpenOptionsFree",
+        "TIFFOpenOptionsSetErrorHandlerExtR",
+        "TIFFOpenOptionsSetMaxCumulatedMemAlloc",
+        "TIFFOpenOptionsSetWarningHandlerExtR",
+        "TIFFReadDirectory",
+        "TIFFReadRGBAImageOriented",
+        "TIFFReadScanline",
+        "TIFFReadTile",
+        "TIFFScanlineSize",
+        "TIFFSetDirectory",
+        "TIFFSetField",
+        "TIFFTileSize",
+        "TIFFTileSize64",
+        "TIFFWriteScanline",
+        "_TIFFfree",
+        "_TIFFmalloc"
+      ]
+    }
+  },
+  "cross_check": {
+    "binary_path": "/usr/lib/x86_64-linux-gnu/libtiff.so.6",
+    "map_path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/libtiff/libtiff.map",
+    "binary_export_count": 204,
+    "map_symbol_count": 206,
+    "matched_count": 204,
+    "only_in_binary": [
+
+    ],
+    "only_in_map": [
+      "TIFFOpenW",
+      "TIFFOpenWExt"
+    ],
+    "version_mismatches": [
+
+    ],
+    "version_mismatch_count": 0,
+    "binary_version_nodes": [
+      "LIBTIFF_4.6.1",
+      "LIBTIFF_4.0",
+      "LIBTIFF_4.1",
+      "LIBTIFF_4.2",
+      "LIBTIFF_4.3",
+      "LIBTIFF_4.4",
+      "LIBTIFF_4.5",
+      "LIBTIFF_4.7.1",
+      "LIBTIFF_4.7.2"
+    ],
+    "map_version_nodes": [
+      "LIBTIFF_4.0",
+      "LIBTIFF_4.1",
+      "LIBTIFF_4.2",
+      "LIBTIFF_4.3",
+      "LIBTIFF_4.4",
+      "LIBTIFF_4.5",
+      "LIBTIFF_4.6.1",
+      "LIBTIFF_4.7.1",
+      "LIBTIFF_4.7.2"
+    ],
+    "binary_version_node_count": 9,
+    "map_version_node_count": 9
+  },
+  "symbols": [
+    {
+      "name": "TIFFAccessTagMethods",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFCIELabToRGBInit",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFCIELabToXYZ",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFCheckTile",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFCheckpointDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFCleanup",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow"
+      ]
+    },
+    {
+      "name": "TIFFClientOpen",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "libgeotiff"
+      ]
+    },
+    {
+      "name": "TIFFClientOpenExt",
+      "version": "LIBTIFF_4.5",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal",
+        "libgeotiff",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFClientdata",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "imagemagick",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFClose",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "gdal",
+        "poppler",
+        "libgeotiff",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFComputeStrip",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow"
+      ]
+    },
+    {
+      "name": "TIFFComputeTile",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFCreateCustomDirectory",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFCreateDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFCreateEXIFDirectory",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFCreateGPSDirectory",
+      "version": "LIBTIFF_4.2",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFCurrentDirOffset",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFCurrentDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFCurrentRow",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFCurrentStrip",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFCurrentTile",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFDataWidth",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFDefaultStripSize",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick",
+        "gdal",
+        "poppler",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFDefaultTileSize",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFDeferStrileArrayWriting",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFError",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "pillow"
+      ]
+    },
+    {
+      "name": "TIFFErrorExt",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFErrorExtR",
+      "version": "LIBTIFF_4.5",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFFdOpen",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "poppler",
+        "libgeotiff"
+      ]
+    },
+    {
+      "name": "TIFFFdOpenExt",
+      "version": "LIBTIFF_4.5",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "libgeotiff"
+      ]
+    },
+    {
+      "name": "TIFFFieldDataType",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+        "pillow",
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFFieldIsAnonymous",
+      "version": "LIBTIFF_4.4",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFFieldName",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFFieldPassCount",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+        "pillow"
+      ]
+    },
+    {
+      "name": "TIFFFieldReadCount",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFFieldSetGetCountSize",
+      "version": "LIBTIFF_4.4",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFFieldSetGetSize",
+      "version": "LIBTIFF_4.4",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFFieldTag",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFFieldWithName",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFFieldWithTag",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFFieldWriteCount",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+        "pillow"
+      ]
+    },
+    {
+      "name": "TIFFFileName",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFFileno",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFFindCODEC",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFFindField",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+        "pillow"
+      ]
+    },
+    {
+      "name": "TIFFFlush",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFFlushData",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFForceStrileArrayWriting",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFFreeDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFGetBitRevTable",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFGetClientInfo",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFGetCloseProc",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFGetConfiguredCODECs",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFGetField",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "gdal",
+        "libgeotiff",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFGetFieldDefaulted",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFGetMapFileProc",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFGetMaxCompressionRatio",
+      "version": "LIBTIFF_4.7.2",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFGetMode",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFGetReadProc",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFGetSeekProc",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFGetSizeProc",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFGetStrileByteCount",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFGetStrileByteCountWithErr",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFGetStrileOffset",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFGetStrileOffsetWithErr",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFGetTagListCount",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFGetTagListEntry",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFGetUnmapFileProc",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFGetVersion",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "pillow",
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFGetWriteProc",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFIsBigEndian",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "imagemagick",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFIsBigTIFF",
+      "version": "LIBTIFF_4.4",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFIsByteSwapped",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "imagemagick",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFIsCODECConfigured",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+        "imagemagick",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFIsMSB2LSB",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFIsTiled",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "gdal",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFIsUpSampled",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFLastDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFMergeFieldInfo",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "gdal",
+        "libgeotiff"
+      ]
+    },
+    {
+      "name": "TIFFNumberOfDirectories",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFNumberOfStrips",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFNumberOfTiles",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFOpen",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick",
+        "libgeotiff"
+      ]
+    },
+    {
+      "name": "TIFFOpenExt",
+      "version": "LIBTIFF_4.5",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "libgeotiff"
+      ]
+    },
+    {
+      "name": "TIFFOpenOptionsAlloc",
+      "version": "LIBTIFF_4.5",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFOpenOptionsFree",
+      "version": "LIBTIFF_4.5",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFOpenOptionsSetErrorHandlerExtR",
+      "version": "LIBTIFF_4.5",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFOpenOptionsSetMaxCumulatedMemAlloc",
+      "version": "LIBTIFF_4.6.1",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFOpenOptionsSetMaxSingleMemAlloc",
+      "version": "LIBTIFF_4.5",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFOpenOptionsSetWarnAboutUnknownTags",
+      "version": "LIBTIFF_4.7.1",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFOpenOptionsSetWarningHandlerExtR",
+      "version": "LIBTIFF_4.5",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFPrintDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFRGBAImageBegin",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow"
+      ]
+    },
+    {
+      "name": "TIFFRGBAImageEnd",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow"
+      ]
+    },
+    {
+      "name": "TIFFRGBAImageGet",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow"
+      ]
+    },
+    {
+      "name": "TIFFRGBAImageOK",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFRasterScanlineSize",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFRasterScanlineSize64",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFRawStripSize",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFRawStripSize64",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFReadBufferSetup",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFReadCustomDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFReadDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick",
+        "gdal",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFReadEXIFDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFReadEncodedStrip",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFReadEncodedTile",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFReadFromUserBuffer",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFReadGPSDirectory",
+      "version": "LIBTIFF_4.2",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFReadRGBAImage",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFReadRGBAImageOriented",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFReadRGBAStrip",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFReadRGBAStripExt",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFReadRGBATile",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFReadRGBATileExt",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFReadRawStrip",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFReadRawTile",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFReadScanline",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick",
+        "gdal",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFReadTile",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFRegisterCODEC",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFReverseBits",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFRewriteDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFScanlineSize",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "gdal",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFScanlineSize64",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow"
+      ]
+    },
+    {
+      "name": "TIFFSetClientInfo",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSetClientdata",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSetCompressionScheme",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSetDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick",
+        "gdal",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFSetErrorHandler",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFSetErrorHandlerExt",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSetField",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "gdal",
+        "poppler",
+        "libgeotiff",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFSetFileName",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSetFileno",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSetMode",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSetSubDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFSetTagExtender",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+        "imagemagick",
+        "gdal",
+        "libgeotiff"
+      ]
+    },
+    {
+      "name": "TIFFSetWarningHandler",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "pillow",
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFSetWarningHandlerExt",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "pillow"
+      ]
+    },
+    {
+      "name": "TIFFSetWriteOffset",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFSetupStrips",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFStripSize",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFStripSize64",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSwabArrayOfDouble",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSwabArrayOfFloat",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSwabArrayOfLong",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFSwabArrayOfLong8",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSwabArrayOfShort",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSwabArrayOfTriples",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSwabDouble",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSwabFloat",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSwabLong",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSwabLong8",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFSwabShort",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFTileRowSize",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFTileRowSize64",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFTileSize",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "gdal",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFTileSize64",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFUnRegisterCODEC",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier5_other",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFUnlinkDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFUnsetField",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFVGetField",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFVGetFieldDefaulted",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFVSetField",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "pillow"
+      ]
+    },
+    {
+      "name": "TIFFVStripSize",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFVStripSize64",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFVTileSize",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFVTileSize64",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier1_core_read",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFWarning",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFWarningExt",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFWarningExtR",
+      "version": "LIBTIFF_4.5",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFWriteBufferSetup",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFWriteCheck",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFWriteCustomDirectory",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFWriteDirectory",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "imagemagick",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFWriteEncodedStrip",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFWriteEncodedTile",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFWriteRawStrip",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "imagemagick",
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFWriteRawTile",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "gdal"
+      ]
+    },
+    {
+      "name": "TIFFWriteScanline",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "pillow",
+        "imagemagick",
+        "gdal",
+        "poppler",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "TIFFWriteTile",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier4_write_deferred",
+      "imported_by": [
+        "imagemagick"
+      ]
+    },
+    {
+      "name": "TIFFXYZToRGB",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFYCbCrToRGBInit",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "TIFFYCbCrtoRGB",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier2_compat_extended",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFAdd64",
+      "version": "LIBTIFF_4.7.2",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFAddSSize",
+      "version": "LIBTIFF_4.7.2",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFCastUInt64ToSSize",
+      "version": "LIBTIFF_4.7.2",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFCastUInt64ToUInt32",
+      "version": "LIBTIFF_4.7.2",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFCheckMalloc",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFCheckRealloc",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFClampDoubleToUInt32",
+      "version": "LIBTIFF_4.5",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFComputeBitOffset",
+      "version": "LIBTIFF_4.7.2",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFComputeRowOffset",
+      "version": "LIBTIFF_4.7.2",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFComputeRowSize64",
+      "version": "LIBTIFF_4.7.2",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFGetExifFields",
+      "version": "LIBTIFF_4.2",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFGetGpsFields",
+      "version": "LIBTIFF_4.2",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFMultiply32",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFMultiply64",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFMultiplySSize",
+      "version": "LIBTIFF_4.7.2",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFRewriteField",
+      "version": "LIBTIFF_4.1",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFfree",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "gdal",
+        "libgeotiff",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "_TIFFmalloc",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "libgeotiff",
+        "qtiff"
+      ]
+    },
+    {
+      "name": "_TIFFmemcmp",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+
+      ]
+    },
+    {
+      "name": "_TIFFmemcpy",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "pillow",
+        "libgeotiff"
+      ]
+    },
+    {
+      "name": "_TIFFmemset",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "libgeotiff"
+      ]
+    },
+    {
+      "name": "_TIFFrealloc",
+      "version": "LIBTIFF_4.0",
+      "tier": "tier3_hooks_infra",
+      "imported_by": [
+        "libgeotiff"
+      ]
+    }
+  ],
+  "notes": [
+    "libvips is not installed on this host.",
+    "LIBTIFF_4.3 is a version node in libtiff.map and in the binary (ABS symbol) but defines no exported symbols.",
+    "Consumer imports are nm -D -u TIFF* / _TIFF* undefined symbols intersected with the libtiff exports listed in symbols."
+  ]
+}

@@ -1,2 +1,7 @@
 archive/
 upstream/
+fuzz/build-c-libtiff/
+fuzz/r1-adapter/target/
+fuzz/bin/
+fuzz/corpus/
+fuzz/artifacts/
