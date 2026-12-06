@@ -1,0 +1,363 @@
+{
+  "generated_by": "compat/r3_upstream_read.rb",
+  "environment": {
+    "source_root": "/home/sariel/prog/26/ai/libtiff",
+    "tmp_dir": "/tmp/sariel/libtiff/r3_upstream",
+    "system_library": "/usr/lib/x86_64-linux-gnu/libtiff.so.6",
+    "rust_library": "/tmp/sariel/libtiff/libtiff.so.6",
+    "rust_library_exists": true,
+    "raw_decode_source": "upstream/libtiff/test/raw_decode.c"
+  },
+  "compilation": {
+    "raw_decode": {
+      "command": "cc -O2 -Iinclude -Ifuzz/build-c-libtiff/libtiff upstream/libtiff/test/raw_decode.c -ltiff -o /tmp/sariel/libtiff/r3_upstream/raw_decode",
+      "success": true,
+      "stderr": ""
+    },
+    "r3_api_suite": {
+      "command": "cc -O2 -Iinclude /tmp/sariel/libtiff/r3_upstream/r3_api_suite.c -ltiff -o /tmp/sariel/libtiff/r3_upstream/r3_api_suite",
+      "success": true,
+      "stderr": ""
+    }
+  },
+  "runs": {
+    "raw_decode": {
+      "system": {
+        "command": "/tmp/sariel/libtiff/r3_upstream/raw_decode",
+        "exit_status": 0,
+        "stdout": "",
+        "stderr": "",
+        "passed": true
+      },
+      "rust": {
+        "command": "/tmp/sariel/libtiff/r3_upstream/raw_decode",
+        "exit_status": 1,
+        "stdout": "",
+        "stderr": "Cluster 64 did not match expected results.\nExpect:   0   0   134   119\n          9   6\n   Got:   0   0   135   124\n          9   6\n",
+        "passed": false
+      }
+    },
+    "r3_api_suite": {
+      "system": {
+        "command": "/tmp/sariel/libtiff/r3_upstream/r3_api_suite /home/sariel/prog/26/ai/libtiff",
+        "exit_status": 0,
+        "stdout": "PASS open_options_alloc\nPASS open_options_ext_open\nPASS open_options_ext_geometry\nPASS open_options_warn_unknown_tags\nPASS open_options_small_limit_rejected\nPASS dir_two_ifds_count\nPASS dir_two_ifds_navigation\nPASS dir_loop_first_count\nPASS dir_loop_first_navigation\nPASS dir_loop_self_open\nPASS dir_loop_self_read\nPASS dir_custom_offsets\nPASS dir_custom_exif_read\nPASS dir_custom_gps_read\nPASS rgba_image_rgb\nPASS rgba_strip_rgb\nPASS rgba_image_jpeg_tile\nPASS rgba_tile_jpeg\nPASS raw_strip_size_rgb\nPASS raw_strip_read_rgb\nPASS raw_tile_read\nPASS raw_strip_size_tiled\nPASS field_find_width\nPASS field_find_any\nPASS field_merge_return\nPASS field_merge_findable\nSUMMARY total=26 failed=0\n",
+        "stderr": "TIFFClientOpenExt: /home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/minisblack-1c-8b.tiff: Memory allocation of 1483 bytes is beyond the 1 byte limit defined in open options.\n_TIFFCheckDirNumberAndOffset: Warning, TIFF directory 1 has IFD looping to directory 0 at offset 0xa (10).\nTIFFAdvanceDirectory: Warning, the next directory 2 at offset 0xa (10) might be an IFD loop. Treating directory 1 as last directory.\n_TIFFCheckDirNumberAndOffset: Warning, TIFF directory 1 has IFD looping to directory 0 at offset 0xa (10).\n_TIFFCheckDirNumberAndOffset: Warning, TIFF directory 1 has IFD looping to directory 0 at offset 0xa (10).\nTIFFAdvanceDirectory: Warning, the next directory 2 at offset 0xa (10) might be an IFD loop. Treating directory 1 as last directory.\n_TIFFCheckDirNumberAndOffset: Warning, TIFF directory 0 has IFD looping to directory 0 at offset 0x198 (408).\nTIFFAdvanceDirectory: Warning, the next directory 1 at offset 0x198 (408) might be an IFD loop. Treating directory 0 as last directory.\n_TIFFCheckDirNumberAndOffset: Warning, TIFF directory 0 has IFD looping to directory 0 at offset 0x198 (408).\n_TIFFCheckDirNumberAndOffset: Warning, TIFF directory 0 has IFD looping to directory 0 at offset 0x198 (408).\nTIFFAdvanceDirectory: Warning, the next directory 1 at offset 0x198 (408) might be an IFD loop. Treating directory 0 as last directory.\n",
+        "checks": [
+          {
+            "name": "open_options_alloc",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "open_options_ext_open",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "open_options_ext_geometry",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "open_options_warn_unknown_tags",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "open_options_small_limit_rejected",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_two_ifds_count",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_two_ifds_navigation",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_loop_first_count",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_loop_first_navigation",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_loop_self_open",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_loop_self_read",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_custom_offsets",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_custom_exif_read",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_custom_gps_read",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "rgba_image_rgb",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "rgba_strip_rgb",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "rgba_image_jpeg_tile",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "rgba_tile_jpeg",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "raw_strip_size_rgb",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "raw_strip_read_rgb",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "raw_tile_read",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "raw_strip_size_tiled",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "field_find_width",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "field_find_any",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "field_merge_return",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "field_merge_findable",
+            "status": "PASS",
+            "detail": ""
+          }
+        ],
+        "summary": {
+          "total": 26,
+          "passed": 26,
+          "failed": 0
+        },
+        "passed": true
+      },
+      "rust": {
+        "command": "/tmp/sariel/libtiff/r3_upstream/r3_api_suite /home/sariel/prog/26/ai/libtiff",
+        "exit_status": 1,
+        "stdout": "PASS open_options_alloc\nPASS open_options_ext_open\nPASS open_options_ext_geometry\nPASS open_options_warn_unknown_tags\nPASS open_options_small_limit_rejected\nPASS dir_two_ifds_count\nPASS dir_two_ifds_navigation\nPASS dir_loop_first_count\nPASS dir_loop_first_navigation\nFAIL dir_loop_self_open: TIFFOpen returned NULL for /home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_to_self.tif\nFAIL dir_loop_self_read: TIFFOpen returned NULL\nPASS dir_custom_offsets\nPASS dir_custom_exif_read\nPASS dir_custom_gps_read\nPASS rgba_image_rgb\nPASS rgba_strip_rgb\nPASS rgba_image_jpeg_tile\nPASS rgba_tile_jpeg\nPASS raw_strip_size_rgb\nPASS raw_strip_read_rgb\nPASS raw_tile_read\nPASS raw_strip_size_tiled\nPASS field_find_width\nPASS field_find_any\nPASS field_merge_return\nPASS field_merge_findable\nSUMMARY total=26 failed=2\n",
+        "stderr": "[upstream/image-tiff/src/decoder/ifd.rs:723:32] TiffError::LimitsExceeded = LimitsExceeded\n[upstream/image-tiff/src/decoder/ifd.rs:723:32] TiffError::LimitsExceeded = LimitsExceeded\n_TIFFmallocExt: allocation of 120 bytes exceeds max_single_mem_alloc 1\nTIFFOpen: allocation limit exceeded: allocation of 120 bytes exceeds max_single_mem_alloc 1\nTIFFSetDirectory: invalid directory 2\nTIFFSetDirectory: invalid directory 2\nTIFFOpen: decode error: format error: file contained a cycle in the list of IFDs\n",
+        "checks": [
+          {
+            "name": "open_options_alloc",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "open_options_ext_open",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "open_options_ext_geometry",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "open_options_warn_unknown_tags",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "open_options_small_limit_rejected",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_two_ifds_count",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_two_ifds_navigation",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_loop_first_count",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_loop_first_navigation",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_loop_self_open",
+            "status": "FAIL",
+            "detail": "TIFFOpen returned NULL for /home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_to_self.tif"
+          },
+          {
+            "name": "dir_loop_self_read",
+            "status": "FAIL",
+            "detail": "TIFFOpen returned NULL"
+          },
+          {
+            "name": "dir_custom_offsets",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_custom_exif_read",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "dir_custom_gps_read",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "rgba_image_rgb",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "rgba_strip_rgb",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "rgba_image_jpeg_tile",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "rgba_tile_jpeg",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "raw_strip_size_rgb",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "raw_strip_read_rgb",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "raw_tile_read",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "raw_strip_size_tiled",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "field_find_width",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "field_find_any",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "field_merge_return",
+            "status": "PASS",
+            "detail": ""
+          },
+          {
+            "name": "field_merge_findable",
+            "status": "PASS",
+            "detail": ""
+          }
+        ],
+        "summary": {
+          "total": 26,
+          "passed": 24,
+          "failed": 2
+        },
+        "passed": false
+      }
+    }
+  },
+  "comparison": {
+    "system": {
+      "total": 26,
+      "passed": 26,
+      "failed": 0
+    },
+    "rust": {
+      "total": 26,
+      "passed": 24,
+      "failed": 2
+    },
+    "raw_decode": {
+      "system_passed": true,
+      "rust_passed": false
+    },
+    "divergences": [
+      {
+        "name": "dir_loop_self_open",
+        "system": "PASS",
+        "system_detail": "",
+        "rust": "FAIL",
+        "rust_detail": "TIFFOpen returned NULL for /home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_to_self.tif"
+      },
+      {
+        "name": "dir_loop_self_read",
+        "system": "PASS",
+        "system_detail": "",
+        "rust": "FAIL",
+        "rust_detail": "TIFFOpen returned NULL"
+      }
+    ]
+  }
+}

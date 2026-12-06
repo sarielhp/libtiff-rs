@@ -560,12 +560,12 @@ pub extern "C" fn TIFFMergeFieldInfo(
     fields: *const CFieldInfoDeprecated,
     nfields: u32,
 ) -> c_int {
-    guard(0, || {
+    guard(-1, || {
         if tif.is_null() || (fields.is_null() && nfields > 0) {
-            return 0;
+            return -1;
         }
         if nfields == 0 {
-            return 1;
+            return 0;
         }
         // SAFETY: caller passes nfields entries.
         let slice = unsafe { std::slice::from_raw_parts(fields, nfields as usize) };
@@ -598,7 +598,7 @@ pub extern "C" fn TIFFMergeFieldInfo(
         // SAFETY: live handle checked above.
         let handle = unsafe { &mut *tif };
         handle.doc.merge_field_info(&infos);
-        1
+        0
     })
 }
 

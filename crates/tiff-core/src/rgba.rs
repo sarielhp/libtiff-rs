@@ -559,6 +559,12 @@ fn collect_all_samples<R: Read + Seek>(
 ) -> CoreResult<Vec<u64>> {
     let info = doc.info().clone();
     let spp = info.samples_per_pixel as usize;
+    let total = u64::from(info.width)
+        .checked_mul(u64::from(info.height))
+        .and_then(|n| n.checked_mul(spp as u64))
+        .and_then(|n| n.checked_mul(8))
+        .ok_or_else(|| TiffCoreError::LimitsExceeded("sample buffer overflow".to_string()))?;
+    doc.check_alloc(total)?;
     let mut samples = vec![0u64; info.width as usize * info.height as usize * spp];
     let is_tile = info.is_tiled;
     let nchunks = if is_tile {
@@ -666,45 +672,252 @@ pub fn read_rgba_image_oriented<R: Read + Seek>(
     }
     let ctx = Ctx::from_doc(doc);
     let info = doc.info().clone();
-    let spp = ctx.spp.max(1);
-    let samples = collect_all_samples(doc, stop_on_error)?;
-    let mut src = vec![0u32; info.width as usize * info.height as usize];
-    for px in 0..(info.width as usize * info.height as usize) {
-        let slice = &samples[px * spp..(px + 1) * spp];
-        match convert_pixel(&ctx, slice) {
-            Ok(v) => src[px] = v,
-            Err(e) => {
-                if stop_on_error {
-                    return Err(e);
-                }
-            }
-        }
-    }
-    // C setorientation flips.
     let (flip_v, flip_h) = match (orientation_corner(info.orientation), orientation_corner(orientation)) {
         (Some(file), Some(req)) => (file.0 != req.0, file.1 != req.1),
         _ => (false, false),
     };
+    if info.planar_config == 1 {
+        return read_rgba_contig_streaming(doc, &ctx, &info, width, height, flip_v, flip_h, stop_on_error);
+    }
+    let spp = ctx.spp.max(1);
+    let samples = collect_all_samples(doc, stop_on_error)?;
+    let out_bytes = u64::from(width)
+        .checked_mul(u64::from(height))
+        .and_then(|n| n.checked_mul(4))
+        .ok_or_else(|| TiffCoreError::LimitsExceeded("RGBA buffer overflow".to_string()))?;
+    doc.check_alloc(out_bytes)?;
     let mut out = vec![0u32; width as usize * height as usize];
-    for oy in 0..height {
-        for ox in 0..width {
-            let sx = if flip_h {
-                info.width.saturating_sub(1).saturating_sub(ox)
+    for sy in 0..info.height {
+        let oy = if flip_v {
+            info.height.saturating_sub(1).saturating_sub(sy)
+        } else {
+            sy
+        };
+        if oy >= height {
+            continue;
+        }
+        for sx in 0..info.width {
+            let ox = if flip_h {
+                info.width.saturating_sub(1).saturating_sub(sx)
             } else {
-                ox
+                sx
             };
-            let sy = if flip_v {
-                info.height.saturating_sub(1).saturating_sub(oy)
-            } else {
-                oy
-            };
-            if sx < info.width && sy < info.height {
-                out[(oy * width + ox) as usize] =
-                    src[(sy * info.width + sx) as usize];
+            if ox >= width {
+                continue;
+            }
+            let px = (sy * info.width + sx) as usize;
+            let slice = &samples[px * spp..(px + 1) * spp];
+            match convert_pixel(&ctx, slice) {
+                Ok(v) => out[(oy * width + ox) as usize] = v,
+                Err(e) => {
+                    if stop_on_error {
+                        return Err(e);
+                    }
+                }
             }
         }
     }
     Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn read_rgba_contig_streaming<R: Read + Seek>(
+    doc: &mut TiffDocument<R>,
+    ctx: &Ctx,
+    info: &crate::decode::DirectoryInfo,
+    width: u32,
+    height: u32,
+    flip_v: bool,
+    flip_h: bool,
+    stop_on_error: bool,
+) -> CoreResult<Vec<u32>> {
+    let out_bytes = u64::from(width)
+        .checked_mul(u64::from(height))
+        .and_then(|n| n.checked_mul(4))
+        .ok_or_else(|| TiffCoreError::LimitsExceeded("RGBA buffer overflow".to_string()))?;
+    doc.check_alloc(out_bytes)?;
+    let mut out = vec![0u32; width as usize * height as usize];
+    let is_tile = info.is_tiled;
+    let nchunks = if is_tile {
+        info.tile_offsets.len()
+    } else {
+        info.strip_offsets.len()
+    };
+    let eff = info.effective_rows_per_strip();
+    let tiles_across = if info.tile_width > 0 {
+        info.width.div_ceil(info.tile_width)
+    } else {
+        1
+    };
+    let bps = info.bits_per_sample_scalar();
+    let packed_ycbcr = info.photometric == Some(6)
+        && info.samples_per_pixel == 3
+        && info.ycbcr_subsampling != [1, 1]
+        && info.ycbcr_subsampling[0] != 0
+        && info.ycbcr_subsampling[1] != 0;
+    let uint_fast8 = bps == 8
+        && info.sample_format_scalar() == 1
+        && (!packed_ycbcr || info.compression == 7);
+
+    for idx in 0..nchunks as u32 {
+        let geom = chunk_geom(doc, idx, is_tile)?;
+        let (x0, y0) = if is_tile {
+            let tx = idx % tiles_across.max(1);
+            let ty = idx / tiles_across.max(1);
+            (
+                tx.saturating_mul(info.tile_width),
+                ty.saturating_mul(info.tile_length),
+            )
+        } else {
+            (0, idx.saturating_mul(eff))
+        };
+        if uint_fast8 {
+            let data = match doc.decode_encoded_chunk(idx, is_tile, ChunkMode::RgbaSamples) {
+                Ok(d) => d,
+                Err(e) => {
+                    if stop_on_error {
+                        return Err(e);
+                    }
+                    continue;
+                }
+            };
+            write_chunk_u8(
+                ctx,
+                info,
+                &geom,
+                &data,
+                x0,
+                y0,
+                width,
+                height,
+                flip_v,
+                flip_h,
+                stop_on_error,
+                &mut out,
+            )?;
+        } else {
+            let chunk = match chunk_samples(doc, idx, is_tile) {
+                Ok(c) => c,
+                Err(e) => {
+                    if stop_on_error {
+                        return Err(e);
+                    }
+                    continue;
+                }
+            };
+            let spp = geom.spp_chunk.max(1);
+            for cy in 0..geom.chunk_h {
+                let sy = y0 + cy;
+                if sy >= info.height {
+                    break;
+                }
+                let oy = if flip_v { info.height - 1 - sy } else { sy };
+                if oy >= height {
+                    continue;
+                }
+                for cx in 0..geom.chunk_w {
+                    let sx = x0 + cx;
+                    if sx >= info.width {
+                        break;
+                    }
+                    let ox = if flip_h { info.width - 1 - sx } else { sx };
+                    if ox >= width {
+                        continue;
+                    }
+                    let base = (cy * geom.chunk_w + cx) as usize * spp;
+                    match convert_pixel(ctx, &chunk[base..base + spp]) {
+                        Ok(v) => out[(oy * width + ox) as usize] = v,
+                        Err(e) => {
+                            if stop_on_error {
+                                return Err(e);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_chunk_u8(
+    ctx: &Ctx,
+    info: &crate::decode::DirectoryInfo,
+    geom: &ChunkGeom,
+    data: &[u8],
+    x0: u32,
+    y0: u32,
+    out_w: u32,
+    out_h: u32,
+    flip_v: bool,
+    flip_h: bool,
+    stop_on_error: bool,
+    out: &mut [u32],
+) -> CoreResult<()> {
+    let spp = geom.spp_chunk.max(1);
+    let max_cy = geom.chunk_h.min(info.height.saturating_sub(y0));
+    let max_cx = geom.chunk_w.min(info.width.saturating_sub(x0));
+    let premul = ctx.has_alpha
+        && ctx.extras_first == Some(2)
+        && ctx.photometric != 0
+        && ctx.photometric != 1;
+    let fast_rgb = ctx.photometric == 2 && !ctx.has_alpha && spp >= 3;
+    let fast_rgba = ctx.photometric == 2 && ctx.has_alpha && !premul && spp >= 4;
+
+    for cy in 0..max_cy {
+        let sy = y0 + cy;
+        let oy = if flip_v { info.height - 1 - sy } else { sy };
+        if oy >= out_h {
+            continue;
+        }
+        let row_src = (cy * geom.chunk_w) as usize * spp;
+        let row_dst = (oy * out_w) as usize;
+        if fast_rgb && !flip_h && x0 + max_cx <= out_w {
+            let need = row_src + max_cx as usize * spp;
+            if need <= data.len() {
+                for cx in 0..max_cx as usize {
+                    let s = row_src + cx * spp;
+                    out[row_dst + x0 as usize + cx] =
+                        u32::from_le_bytes([data[s], data[s + 1], data[s + 2], 255]);
+                }
+                continue;
+            }
+        }
+        if fast_rgba && !flip_h && x0 + max_cx <= out_w {
+            let need = row_src + max_cx as usize * spp;
+            if need <= data.len() {
+                for cx in 0..max_cx as usize {
+                    let s = row_src + cx * spp;
+                    out[row_dst + x0 as usize + cx] =
+                        u32::from_le_bytes([data[s], data[s + 1], data[s + 2], data[s + 3]]);
+                }
+                continue;
+            }
+        }
+        let mut tmp = [0u64; 8];
+        for cx in 0..max_cx {
+            let sx = x0 + cx;
+            let ox = if flip_h { info.width - 1 - sx } else { sx };
+            if ox >= out_w {
+                continue;
+            }
+            let base = row_src + cx as usize * spp;
+            let n = spp.min(tmp.len());
+            for i in 0..n {
+                tmp[i] = u64::from(data.get(base + i).copied().unwrap_or(0));
+            }
+            match convert_pixel(ctx, &tmp[..n]) {
+                Ok(v) => out[row_dst + ox as usize] = v,
+                Err(e) => {
+                    if stop_on_error {
+                        return Err(e);
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Read the whole image as packed ABGR `u32`s, bottom-left origin
@@ -729,6 +942,12 @@ fn collect_strip_samples<R: Read + Seek>(
     let eff = info.effective_rows_per_strip();
     let y0 = strip_in_plane.saturating_mul(eff);
     let rows = eff.min(info.height.saturating_sub(y0));
+    let sample_bytes = u64::from(info.width)
+        .checked_mul(u64::from(rows))
+        .and_then(|n| n.checked_mul(spp as u64))
+        .and_then(|n| n.checked_mul(8))
+        .ok_or_else(|| TiffCoreError::LimitsExceeded("RGBA strip buffer overflow".to_string()))?;
+    doc.check_alloc(sample_bytes)?;
     let mut samples = vec![0u64; info.width as usize * rows as usize * spp];
     let planes = if info.planar_config == 2 { spp } else { 1 };
     for plane in 0..planes {
@@ -773,6 +992,11 @@ pub fn read_rgba_strip<R: Read + Seek>(doc: &mut TiffDocument<R>, strip: u32) ->
     let in_plane = if per_plane == 0 { strip } else { strip % per_plane };
     let (samples, w, rows) = collect_strip_samples(doc, in_plane)?;
     let spp = ctx.spp.max(1);
+    let out_bytes = u64::from(w)
+        .checked_mul(u64::from(rows))
+        .and_then(|n| n.checked_mul(4))
+        .ok_or_else(|| TiffCoreError::LimitsExceeded("RGBA strip overflow".to_string()))?;
+    doc.check_alloc(out_bytes)?;
     let mut out = vec![0u32; w as usize * rows as usize];
     // TIFFReadRGBAStrip uses the default requested orientation
     // (BotLeft): rows are flipped only when the file orientation's
@@ -815,6 +1039,12 @@ pub fn read_rgba_tile<R: Read + Seek>(doc: &mut TiffDocument<R>, tile: u32) -> C
     let ty = in_plane / tiles_across.max(1);
     let x0 = tx.saturating_mul(tw);
     let y0 = ty.saturating_mul(tl);
+    let sample_bytes = u64::from(tw)
+        .checked_mul(u64::from(tl))
+        .and_then(|n| n.checked_mul(spp as u64))
+        .and_then(|n| n.checked_mul(8))
+        .ok_or_else(|| TiffCoreError::LimitsExceeded("RGBA tile buffer overflow".to_string()))?;
+    doc.check_alloc(sample_bytes)?;
     let mut samples = vec![0u64; tw as usize * tl as usize * spp];
     let planes = if info.planar_config == 2 { spp } else { 1 };
     for plane in 0..planes {

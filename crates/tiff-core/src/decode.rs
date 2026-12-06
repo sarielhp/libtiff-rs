@@ -216,12 +216,22 @@ impl DirectoryInfo {
 
     /// Convert to the geometry view used by [`crate::geometry`].
     pub fn geometry(&self) -> ImageGeometry {
+        let (tile_width, tile_length) = if self.is_tiled {
+            (self.tile_width, self.tile_length)
+        } else {
+            let tl = if self.rows_per_strip == u32::MAX {
+                self.height
+            } else {
+                self.rows_per_strip
+            };
+            (self.width, tl)
+        };
         ImageGeometry {
             image_width: self.width,
             image_length: self.height,
             image_depth: self.image_depth,
-            tile_width: self.tile_width,
-            tile_length: self.tile_length,
+            tile_width,
+            tile_length,
             tile_depth: self.tile_depth,
             bits_per_sample: self.bits_per_sample_scalar(),
             samples_per_pixel: self.samples_per_pixel,
@@ -320,6 +330,10 @@ impl<R: Read + Seek> TiffDocument<R> {
             custom_tags: HashSet::new(),
         };
         doc.rebuild_main_snapshot();
+        let ifd_alloc = (doc.info.present_tags.len() as u64)
+            .saturating_mul(12)
+            .max(12);
+        doc.check_alloc(ifd_alloc)?;
         Ok(doc)
     }
 
@@ -463,10 +477,15 @@ impl<R: Read + Seek> TiffDocument<R> {
     pub fn vstrip_size_64(&self, nrows: u32) -> u64 {
         self.geometry.vstrip_size_64(nrows)
     }
-    /// `TIFFRawStripSize64` for `strip` (from `StripByteCounts`).
+    /// `TIFFRawStripSize64` for `strip` (from `StripByteCounts`, or
+    /// `TileByteCounts` when tiled, mirroring `TIFFGetStrileByteCount`).
     pub fn raw_strip_size_64(&self, strip: u32) -> u64 {
-        self.geometry
-            .raw_strip_size_64(strip, &self.info.strip_byte_counts)
+        let counts = if self.info.is_tiled {
+            &self.info.tile_byte_counts
+        } else {
+            &self.info.strip_byte_counts
+        };
+        self.geometry.raw_strip_size_64(strip, counts)
     }
     /// `TIFFTileSize64`.
     pub fn tile_size_64(&self) -> u64 {
@@ -813,10 +832,17 @@ impl<R: Read + Seek> TiffDocument<R> {
 
     fn read_raw_chunk_vec(&mut self, index: u32, is_tile: bool) -> CoreResult<Vec<u8>> {
         let (offset, bytecount) = self.strile_range(index, is_tile)?;
+        self.check_alloc(bytecount)?;
         let n = usize::try_from(bytecount)
             .map_err(|_| TiffCoreError::LimitsExceeded("raw chunk too large".to_string()))?;
-        let mut buf = vec![0u8; n];
         let reader = self.decoder.inner();
+        let file_len = reader.seek(SeekFrom::End(0))?;
+        if offset > file_len || bytecount > file_len - offset {
+            return Err(TiffCoreError::Io(std::io::Error::from(
+                std::io::ErrorKind::UnexpectedEof,
+            )));
+        }
+        let mut buf = vec![0u8; n];
         reader.seek(SeekFrom::Start(offset))?;
         reader.read_exact(&mut buf)?;
         Ok(buf)
@@ -985,7 +1011,7 @@ impl<R: Read + Seek> TiffDocument<R> {
 
     // ---- internal helpers ----
 
-    fn check_alloc(&mut self, size: u64) -> CoreResult<()> {
+    pub(crate) fn check_alloc(&mut self, size: u64) -> CoreResult<()> {
         if self.options.max_single_mem_alloc > 0
             && size > self.options.max_single_mem_alloc as u64
         {
@@ -2250,7 +2276,11 @@ fn chop_single_uncompressed_strip(info: &mut DirectoryInfo) {
         return;
     }
     let nstrips = info.height.div_ceil(rowsperstrip_new);
-    if nstrips <= 1 {
+    if nstrips == 0 {
+        return;
+    }
+    if nstrips == 1 {
+        info.rows_per_strip = rowsperstrip_new;
         return;
     }
     let offset0 = info.strip_offsets[0];

@@ -444,3 +444,34 @@ fn jpeg_color_mode_rgb_upsamples_ycbcr_tile() {
     assert_eq!(rgb_tile[1], ((top_left >> 8) & 0xff) as u8);
     assert_eq!(rgb_tile[2], ((top_left >> 16) & 0xff) as u8);
 }
+
+#[test]
+fn giant_strip_byte_count_rejected_without_oom() {
+    // Minimal little-endian TIFF (16x16 LZW) whose StripByteCounts claims 4 GiB.
+    let mut tiff = Vec::new();
+    tiff.extend_from_slice(b"II*\x00");
+    tiff.extend_from_slice(&8u32.to_le_bytes()); // IFD0 offset
+    let entries: &[(u16, u16, u32, u32)] = &[
+        (256, 4, 1, 16),          // ImageWidth
+        (257, 4, 1, 16),          // ImageLength
+        (258, 3, 1, 8),           // BitsPerSample
+        (259, 3, 1, 5),           // Compression = LZW
+        (262, 3, 1, 1),           // Photometric = MinIsBlack
+        (273, 4, 1, 200),         // StripOffsets
+        (278, 4, 1, 16),          // RowsPerStrip
+        (279, 4, 1, 0xffff_f601), // StripByteCounts (~4 GiB)
+    ];
+    tiff.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    for &(tag, ty, cnt, val) in entries {
+        tiff.extend_from_slice(&tag.to_le_bytes());
+        tiff.extend_from_slice(&ty.to_le_bytes());
+        tiff.extend_from_slice(&cnt.to_le_bytes());
+        tiff.extend_from_slice(&val.to_le_bytes());
+    }
+    tiff.extend_from_slice(&0u32.to_le_bytes());
+    tiff.resize(256, 0);
+
+    let mut doc = tiff_core::TiffDocument::open(std::io::Cursor::new(tiff)).unwrap();
+    let mut row = vec![0u8; doc.scanline_size() as usize];
+    assert!(doc.read_scanline(&mut row, 0, 0).is_err());
+}

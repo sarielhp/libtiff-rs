@@ -1,0 +1,3996 @@
+{
+  "generated_at": "2026-12-06T16:18:35Z",
+  "environment": {
+    "python": "Python 3.14.10",
+    "pillow": "13.0.0",
+    "system_libtiff": "/usr/lib/x86_64-linux-gnu/libtiff.so.6",
+    "preload_lib": "/tmp/sariel/libtiff/libtiff.so.6",
+    "preload_sha256": "18578c1dd706c3399da717aef229ce9ac5460799d672e66ff19cf99d8c27ded9",
+    "time_binary": "/tmp/sariel/libtiff/r3_perf/time",
+    "c_bench_flags": "gcc -O2 -I/home/sariel/prog/26/ai/libtiff/include -ltiff"
+  },
+  "parity": {
+    "total": 90,
+    "counts": {
+      "identical": 59,
+      "metadata_mismatch": 0,
+      "pixel_mismatch": 7,
+      "behavior_mismatch": 0,
+      "both_failed": 24
+    },
+    "images": [
+      {
+        "path": "upstream/image-tiff/tests/images/12bit.cropped.rgb.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/12bit.cropped.rgb.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/12bit.cropped.rgb.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/12bit.cropped.rgb.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/12bit.cropped.rgb.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/12bit.cropped.rgb.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/12bit.cropped.rgb.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/12bit.cropped.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/12bit.cropped.tiff",
+          "opened": true,
+          "mode": "I;16",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 16,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "3dffd86d1f6840f8ab9c5494faa52fbe",
+              "bytes": 8192
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/12bit.cropped.tiff",
+          "opened": true,
+          "mode": "I;16",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 16,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "3dffd86d1f6840f8ab9c5494faa52fbe",
+              "bytes": 8192
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/bigtiff/BigTIFF.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/bigtiff/BigTIFF.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 8,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "cb4e2b37807b9834b508cb4de3592018",
+              "bytes": 12288
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/bigtiff/BigTIFF.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 8,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "cb4e2b37807b9834b508cb4de3592018",
+              "bytes": 12288
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/bigtiff/BigTIFFLong.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/bigtiff/BigTIFFLong.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 8,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "cb4e2b37807b9834b508cb4de3592018",
+              "bytes": 12288
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/bigtiff/BigTIFFLong.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 8,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "cb4e2b37807b9834b508cb4de3592018",
+              "bytes": 12288
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/bigtiff/BigTIFFMotorola.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/bigtiff/BigTIFFMotorola.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/bigtiff/BigTIFFMotorola.tif'",
+          "stderr": "/usr/lib/python3/dist-packages/PIL/TiffImagePlugin.py:982: UserWarning: Corrupt EXIF data.  Expecting to read 2 bytes but only got 0. \n  warnings.warn(str(msg))"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/bigtiff/BigTIFFMotorola.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/bigtiff/BigTIFFMotorola.tif'",
+          "stderr": "/usr/lib/python3/dist-packages/PIL/TiffImagePlugin.py:982: UserWarning: Corrupt EXIF data.  Expecting to read 2 bytes but only got 0. \n  warnings.warn(str(msg))"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/bigtiff/BigTIFFMotorola.tif'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/bigtiff/BigTIFFMotorola.tif'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/cmyk-3c-16b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-3c-16b.tiff",
+          "opened": true,
+          "mode": "CMYK",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 16,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "231a7e874947b989e851d242df08fcba",
+              "bytes": 94828
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-3c-16b.tiff",
+          "opened": true,
+          "mode": "CMYK",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 16,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "231a7e874947b989e851d242df08fcba",
+              "bytes": 94828
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/cmyk-3c-32b-float.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-3c-32b-float.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-3c-32b-float.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-3c-32b-float.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-3c-32b-float.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-3c-32b-float.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-3c-32b-float.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/cmyk-3c-8b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-3c-8b.tiff",
+          "opened": true,
+          "mode": "CMYK",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 16,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "a18e021ae979d00d0cbdda275e3eff35",
+              "bytes": 94828
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-3c-8b.tiff",
+          "opened": true,
+          "mode": "CMYK",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 16,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "a18e021ae979d00d0cbdda275e3eff35",
+              "bytes": 94828
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/cmyk-4c-8b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-4c-8b.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-4c-8b.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-4c-8b.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-4c-8b.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-4c-8b.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/cmyk-4c-8b.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/extra_bits_gray_8b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/extra_bits_gray_8b.tiff",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            8,
+            8
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "3b5d3c7d207e37dceeedd301e35e2e58",
+              "bytes": 64
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/extra_bits_gray_8b.tiff",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            8,
+            8
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "3b5d3c7d207e37dceeedd301e35e2e58",
+              "bytes": 64
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/extra_bits_rgb_8b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/extra_bits_rgb_8b.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            8,
+            8
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "b7dd5e0194ee0ac08a4b802cb73d867f",
+              "bytes": 192
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/extra_bits_rgb_8b.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            8,
+            8
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "b7dd5e0194ee0ac08a4b802cb73d867f",
+              "bytes": 192
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/fax4.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/fax4.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            1080,
+            671
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "997e3e0ed3c9dc5e0781cbea6be98993",
+              "bytes": 90585
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/fax4.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            1080,
+            671
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "997e3e0ed3c9dc5e0781cbea6be98993",
+              "bytes": 90585
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/gradient-1c-32b-float.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-32b-float.tiff",
+          "opened": true,
+          "mode": "F",
+          "size": [
+            256,
+            1
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "d961cd1ed414cb76df7d68819ce7f7e3",
+              "bytes": 1024
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-32b-float.tiff",
+          "opened": true,
+          "mode": "F",
+          "size": [
+            256,
+            1
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "d961cd1ed414cb76df7d68819ce7f7e3",
+              "bytes": 1024
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/gradient-1c-32b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-32b.tiff",
+          "opened": true,
+          "mode": "I",
+          "size": [
+            256,
+            1
+          ],
+          "n_frames": 1,
+          "tag_count": 18,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "64ab4aa94a15988afcc73d0d4a8bf95e",
+              "bytes": 1024
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-32b.tiff",
+          "opened": true,
+          "mode": "I",
+          "size": [
+            256,
+            1
+          ],
+          "n_frames": 1,
+          "tag_count": 18,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "64ab4aa94a15988afcc73d0d4a8bf95e",
+              "bytes": 1024
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/gradient-1c-64b-float.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-64b-float.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-64b-float.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-64b-float.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-64b-float.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-64b-float.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-64b-float.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/gradient-1c-64b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-64b.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-64b.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-64b.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-64b.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-64b.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-1c-64b.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/gradient-3c-32b-float.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-32b-float.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-32b-float.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-32b-float.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-32b-float.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-32b-float.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-32b-float.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/gradient-3c-32b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-32b.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-32b.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-32b.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-32b.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-32b.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-32b.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/gradient-3c-64b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-64b.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-64b.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-64b.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-64b.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-64b.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/gradient-3c-64b.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/imagemagick_group4.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/imagemagick_group4.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            640,
+            200
+          ],
+          "n_frames": 1,
+          "tag_count": 13,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "4fbf0089398dd393633cfe95334dbbdc",
+              "bytes": 16000
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/imagemagick_group4.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            640,
+            200
+          ],
+          "n_frames": 1,
+          "tag_count": 13,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "4fbf0089398dd393633cfe95334dbbdc",
+              "bytes": 16000
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/int16.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int16.tif",
+          "opened": true,
+          "mode": "I",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "654c044808f4253afe6d9a263be42950",
+              "bytes": 16384
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int16.tif",
+          "opened": true,
+          "mode": "I",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "654c044808f4253afe6d9a263be42950",
+              "bytes": 16384
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/int16_rgb.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int16_rgb.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int16_rgb.tif'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int16_rgb.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int16_rgb.tif'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int16_rgb.tif'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int16_rgb.tif'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/int16_zstd.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int16_zstd.tif",
+          "opened": true,
+          "mode": "I",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "654c044808f4253afe6d9a263be42950",
+              "bytes": 16384
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int16_zstd.tif",
+          "opened": true,
+          "mode": "I",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "654c044808f4253afe6d9a263be42950",
+              "bytes": 16384
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/int8.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int8.tif",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "c6472bb51ee30347bc6e5694ea5f7262",
+              "bytes": 4096
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int8.tif",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "c6472bb51ee30347bc6e5694ea5f7262",
+              "bytes": 4096
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/int8_rgb.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int8_rgb.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int8_rgb.tif'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int8_rgb.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int8_rgb.tif'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int8_rgb.tif'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/int8_rgb.tif'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/issue_69_lzw.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/issue_69_lzw.tiff",
+          "opened": true,
+          "mode": "I;16",
+          "size": [
+            45,
+            45
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "081f4ea8eb814ac8c45ccbbc8674c03e",
+              "bytes": 4050
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/issue_69_lzw.tiff",
+          "opened": true,
+          "mode": "I;16",
+          "size": [
+            45,
+            45
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "081f4ea8eb814ac8c45ccbbc8674c03e",
+              "bytes": 4050
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/issue_69_packbits.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/issue_69_packbits.tiff",
+          "opened": true,
+          "mode": "I;16",
+          "size": [
+            45,
+            45
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "081f4ea8eb814ac8c45ccbbc8674c03e",
+              "bytes": 4050
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/issue_69_packbits.tiff",
+          "opened": true,
+          "mode": "I;16",
+          "size": [
+            45,
+            45
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "081f4ea8eb814ac8c45ccbbc8674c03e",
+              "bytes": 4050
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/logluv-3c-16b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/logluv-3c-16b.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/logluv-3c-16b.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/logluv-3c-16b.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/logluv-3c-16b.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/logluv-3c-16b.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/logluv-3c-16b.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/minisblack-1c-16b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/minisblack-1c-16b.tiff",
+          "opened": true,
+          "mode": "I;16B",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "4407a240d2986a1b288b3b2bd38ec638",
+              "bytes": 47414
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/minisblack-1c-16b.tiff",
+          "opened": true,
+          "mode": "I;16B",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "4407a240d2986a1b288b3b2bd38ec638",
+              "bytes": 47414
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/minisblack-1c-8b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/minisblack-1c-8b.tiff",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "df6a012f8326ecce1e6bae03f813b8f8",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/minisblack-1c-8b.tiff",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "df6a012f8326ecce1e6bae03f813b8f8",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/minisblack-1c-i16b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/minisblack-1c-i16b.tiff",
+          "opened": true,
+          "mode": "I",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 13,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "b82ed36aef27429cc6224c4cb17a2322",
+              "bytes": 94828
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/minisblack-1c-i16b.tiff",
+          "opened": true,
+          "mode": "I",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 13,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "b82ed36aef27429cc6224c4cb17a2322",
+              "bytes": 94828
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/minisblack-1c-i8b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/minisblack-1c-i8b.tiff",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 13,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "e4cdf486590179db5912fbd12e5672c6",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/minisblack-1c-i8b.tiff",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 13,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "e4cdf486590179db5912fbd12e5672c6",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/minisblack-2c-8b-alpha.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/minisblack-2c-8b-alpha.tiff",
+          "opened": true,
+          "mode": "La",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 19,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "9dc3e912fd6d1a5175e7fc6c4cfa64e2",
+              "bytes": 8192
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/minisblack-2c-8b-alpha.tiff",
+          "opened": true,
+          "mode": "La",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 19,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "9dc3e912fd6d1a5175e7fc6c4cfa64e2",
+              "bytes": 8192
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/miniswhite-1c-1b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/miniswhite-1c-1b.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "9f37a4e9fb8b3ec1bfef3360ecbc1342",
+              "bytes": 3020
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/miniswhite-1c-1b.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "9f37a4e9fb8b3ec1bfef3360ecbc1342",
+              "bytes": 3020
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/no_rows_per_strip.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/no_rows_per_strip.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            512,
+            512
+          ],
+          "n_frames": 1,
+          "tag_count": 10,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "3311b4d012b851cd0bef931e770d7427",
+              "bytes": 786432
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/no_rows_per_strip.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            512,
+            512
+          ],
+          "n_frames": 1,
+          "tag_count": 10,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "3311b4d012b851cd0bef931e770d7427",
+              "bytes": 786432
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/palette-1c-1b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/palette-1c-1b.tiff",
+          "opened": true,
+          "mode": "P",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "c5a3b731de95350884fa3601d3dd8a16",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/palette-1c-1b.tiff",
+          "opened": true,
+          "mode": "P",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "c5a3b731de95350884fa3601d3dd8a16",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/palette-1c-4b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/palette-1c-4b.tiff",
+          "opened": true,
+          "mode": "P",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "dc45d57170065600c0561be47d89c5e8",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/palette-1c-4b.tiff",
+          "opened": true,
+          "mode": "P",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "dc45d57170065600c0561be47d89c5e8",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/palette-1c-8b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/palette-1c-8b.tiff",
+          "opened": true,
+          "mode": "P",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "b52f3991ca2d715c84897372c2be47c0",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/palette-1c-8b.tiff",
+          "opened": true,
+          "mode": "P",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "b52f3991ca2d715c84897372c2be47c0",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/planar-rgb-u8.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/planar-rgb-u8.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            374,
+            499
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "905e3ccd8eda036e8d4e99aee2bdff99",
+              "bytes": 559878
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/planar-rgb-u8.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            374,
+            499
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "905e3ccd8eda036e8d4e99aee2bdff99",
+              "bytes": 559878
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/predictor-3-gray-f32.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/predictor-3-gray-f32.tif",
+          "opened": true,
+          "mode": "F",
+          "size": [
+            200,
+            200
+          ],
+          "n_frames": 1,
+          "tag_count": 21,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "caf281d35bed3ea0c2f9debe36644888",
+              "bytes": 160000
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/predictor-3-gray-f32.tif",
+          "opened": true,
+          "mode": "F",
+          "size": [
+            200,
+            200
+          ],
+          "n_frames": 1,
+          "tag_count": 21,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "caf281d35bed3ea0c2f9debe36644888",
+              "bytes": 160000
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/predictor-3-rgb-f32.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/predictor-3-rgb-f32.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/predictor-3-rgb-f32.tif'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/predictor-3-rgb-f32.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/predictor-3-rgb-f32.tif'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/predictor-3-rgb-f32.tif'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/predictor-3-rgb-f32.tif'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/quad-lzw-compat.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/quad-lzw-compat.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            512,
+            384
+          ],
+          "n_frames": 1,
+          "tag_count": 13,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "5cba29eef66238f2092900afdcf6ca6a",
+              "bytes": 589824
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/quad-lzw-compat.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            512,
+            384
+          ],
+          "n_frames": 1,
+          "tag_count": 13,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "5cba29eef66238f2092900afdcf6ca6a",
+              "bytes": 589824
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/quad-tile.jpg.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/quad-tile.jpg.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            512,
+            384
+          ],
+          "n_frames": 1,
+          "tag_count": 18,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "1378b7f769954df20b837414ab0ae17e",
+              "bytes": 589824
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/quad-tile.jpg.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            512,
+            384
+          ],
+          "n_frames": 1,
+          "tag_count": 18,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "522e39e91c724a9ffb50fa80555f5126",
+              "bytes": 589824
+            }
+          ],
+          "error": null
+        },
+        "status": "pixel_mismatch",
+        "details": {
+          "frame_index": 0,
+          "max_abs_diff": 4
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/random-fp16-pred2.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16-pred2.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16-pred2.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16-pred2.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16-pred2.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16-pred2.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16-pred2.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/random-fp16-pred3.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16-pred3.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16-pred3.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16-pred3.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16-pred3.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16-pred3.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16-pred3.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/random-fp16.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/random-fp16.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/rgb-3c-16b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/rgb-3c-16b.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "b5f48f2d633bce89c1fd4f7231441689",
+              "bytes": 71121
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/rgb-3c-16b.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "b5f48f2d633bce89c1fd4f7231441689",
+              "bytes": 71121
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/rgb-3c-8b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/rgb-3c-8b.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "37cf418f57b2a10f272dfa7d6ea20f88",
+              "bytes": 71121
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/rgb-3c-8b.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "37cf418f57b2a10f272dfa7d6ea20f88",
+              "bytes": 71121
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/single-black-fp16.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/single-black-fp16.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/single-black-fp16.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/single-black-fp16.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/single-black-fp16.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/single-black-fp16.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/single-black-fp16.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/tiled-cmyk-i8.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-cmyk-i8.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-cmyk-i8.tif'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-cmyk-i8.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-cmyk-i8.tif'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-cmyk-i8.tif'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-cmyk-i8.tif'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/tiled-gray-i1.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-gray-i1.tif",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            37,
+            51
+          ],
+          "n_frames": 1,
+          "tag_count": 12,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "78ae5d9ff6b4670092f31c28cbf1c7f6",
+              "bytes": 255
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-gray-i1.tif",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            37,
+            51
+          ],
+          "n_frames": 1,
+          "tag_count": 12,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "78ae5d9ff6b4670092f31c28cbf1c7f6",
+              "bytes": 255
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/tiled-jpeg-rgb-u8.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-jpeg-rgb-u8.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            374,
+            499
+          ],
+          "n_frames": 1,
+          "tag_count": 20,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "67dd347ab7c81352dc9bf6e476eda8ae",
+              "bytes": 559878
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-jpeg-rgb-u8.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            374,
+            499
+          ],
+          "n_frames": 1,
+          "tag_count": 20,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "3dbd8fbc0f07fc91c72a5916a4291cb9",
+              "bytes": 559878
+            }
+          ],
+          "error": null
+        },
+        "status": "pixel_mismatch",
+        "details": {
+          "frame_index": 0,
+          "max_abs_diff": 1
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/tiled-jpeg-ycbcr.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-jpeg-ycbcr.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            374,
+            499
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "a73b09071b8995f1e199ca99430b2303",
+              "bytes": 559878
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-jpeg-ycbcr.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            374,
+            499
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "d978df076b997abdb7e2ff090e352977",
+              "bytes": 559878
+            }
+          ],
+          "error": null
+        },
+        "status": "pixel_mismatch",
+        "details": {
+          "frame_index": 0,
+          "max_abs_diff": 4
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/tiled-oversize-gray-i8.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-oversize-gray-i8.tif",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            499,
+            374
+          ],
+          "n_frames": 1,
+          "tag_count": 19,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "a2bd753656597702dccf546fd127f2f9",
+              "bytes": 186626
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-oversize-gray-i8.tif",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            499,
+            374
+          ],
+          "n_frames": 1,
+          "tag_count": 19,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "a2bd753656597702dccf546fd127f2f9",
+              "bytes": 186626
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/tiled-rect-rgb-u8.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-rect-rgb-u8.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            490,
+            367
+          ],
+          "n_frames": 1,
+          "tag_count": 19,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "37090525fa145be9e804b20525b46282",
+              "bytes": 539490
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-rect-rgb-u8.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            490,
+            367
+          ],
+          "n_frames": 1,
+          "tag_count": 19,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "37090525fa145be9e804b20525b46282",
+              "bytes": 539490
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/tiled-rgb-u8.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-rgb-u8.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            374,
+            499
+          ],
+          "n_frames": 1,
+          "tag_count": 20,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "905e3ccd8eda036e8d4e99aee2bdff99",
+              "bytes": 559878
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/tiled-rgb-u8.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            374,
+            499
+          ],
+          "n_frames": 1,
+          "tag_count": 20,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "905e3ccd8eda036e8d4e99aee2bdff99",
+              "bytes": 559878
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/white-fp16-pred2.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16-pred2.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16-pred2.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16-pred2.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16-pred2.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16-pred2.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16-pred2.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/white-fp16-pred3.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16-pred3.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16-pred3.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16-pred3.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16-pred3.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16-pred3.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16-pred3.tiff'"
+        }
+      },
+      {
+        "path": "upstream/image-tiff/tests/images/white-fp16.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/image-tiff/tests/images/white-fp16.tiff'"
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/32bpp-None-jpeg.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/32bpp-None-jpeg.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            162,
+            20
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "ae2b5dd7d1525bbaa84925ed25f1f8c2",
+              "bytes": 9720
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/32bpp-None-jpeg.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            162,
+            20
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "ae2b5dd7d1525bbaa84925ed25f1f8c2",
+              "bytes": 9720
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/32bpp-None.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/32bpp-None.tiff",
+          "opened": true,
+          "mode": "RGBA",
+          "size": [
+            162,
+            20
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "d844424433de8ac3963372b724aaad3a",
+              "bytes": 12960
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/32bpp-None.tiff",
+          "opened": true,
+          "mode": "RGBA",
+          "size": [
+            162,
+            20
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "d844424433de8ac3963372b724aaad3a",
+              "bytes": 12960
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/custom_dir_EXIF_GPS.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/custom_dir_EXIF_GPS.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            1,
+            1
+          ],
+          "n_frames": 1,
+          "tag_count": 25,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "ebc87031f4a6e78795e5218a7f5415a5",
+              "bytes": 3
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/custom_dir_EXIF_GPS.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            1,
+            1
+          ],
+          "n_frames": 1,
+          "tag_count": 25,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "ebc87031f4a6e78795e5218a7f5415a5",
+              "bytes": 3
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/deflate-last-strip-extra-data.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/deflate-last-strip-extra-data.tiff",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            500,
+            500
+          ],
+          "n_frames": 1,
+          "tag_count": 16,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "8e7391adcce779d8cb70f5b15412bebf",
+              "bytes": 250000
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/deflate-last-strip-extra-data.tiff",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            500,
+            500
+          ],
+          "n_frames": 1,
+          "tag_count": 16,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "8e7391adcce779d8cb70f5b15412bebf",
+              "bytes": 250000
+            }
+          ],
+          "error": null,
+          "stderr": "TIFFReadDirectory: unknown tag 33550\nTIFFReadDirectory: unknown tag 33922\nTIFFReadDirectory: unknown tag 34735\nTIFFReadDirectory: unknown tag 34737\nTIFFReadDirectory: unknown tag 33550\nTIFFReadDirectory: unknown tag 33922\nTIFFReadDirectory:"
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/logluv-3c-16b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/logluv-3c-16b.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/logluv-3c-16b.tiff'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/logluv-3c-16b.tiff",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/logluv-3c-16b.tiff'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/logluv-3c-16b.tiff'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/logluv-3c-16b.tiff'"
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/lzw-single-strip.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/lzw-single-strip.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            7795,
+            3122
+          ],
+          "n_frames": 1,
+          "tag_count": 16,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "c89c1a06c748c5c4632171f597404049",
+              "bytes": 3043950
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/lzw-single-strip.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            7795,
+            3122
+          ],
+          "n_frames": 1,
+          "tag_count": 16,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "c89c1a06c748c5c4632171f597404049",
+              "bytes": 3043950
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/minisblack-1c-16b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/minisblack-1c-16b.tiff",
+          "opened": true,
+          "mode": "I;16B",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "4407a240d2986a1b288b3b2bd38ec638",
+              "bytes": 47414
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/minisblack-1c-16b.tiff",
+          "opened": true,
+          "mode": "I;16B",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "4407a240d2986a1b288b3b2bd38ec638",
+              "bytes": 47414
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/minisblack-1c-8b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/minisblack-1c-8b.tiff",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "df6a012f8326ecce1e6bae03f813b8f8",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/minisblack-1c-8b.tiff",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "df6a012f8326ecce1e6bae03f813b8f8",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/minisblack-2c-8b-alpha.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/minisblack-2c-8b-alpha.tiff",
+          "opened": true,
+          "mode": "La",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 19,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "9dc3e912fd6d1a5175e7fc6c4cfa64e2",
+              "bytes": 8192
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/minisblack-2c-8b-alpha.tiff",
+          "opened": true,
+          "mode": "La",
+          "size": [
+            64,
+            64
+          ],
+          "n_frames": 1,
+          "tag_count": 19,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "9dc3e912fd6d1a5175e7fc6c4cfa64e2",
+              "bytes": 8192
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/miniswhite-1c-1b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/miniswhite-1c-1b.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "9f37a4e9fb8b3ec1bfef3360ecbc1342",
+              "bytes": 3020
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/miniswhite-1c-1b.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "9f37a4e9fb8b3ec1bfef3360ecbc1342",
+              "bytes": 3020
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/ojpeg_chewey_subsamp21_multi_strip.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/ojpeg_chewey_subsamp21_multi_strip.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            392,
+            575
+          ],
+          "n_frames": 1,
+          "tag_count": 25,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "2e05ec53aaefc106276ae0fa602c1fbd",
+              "bytes": 676200
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/ojpeg_chewey_subsamp21_multi_strip.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            392,
+            575
+          ],
+          "n_frames": 1,
+          "tag_count": 25,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "c0d67c35493d06aa4d3d933840c5ca78",
+              "bytes": 676200
+            }
+          ],
+          "error": null,
+          "stderr": "TIFFReadDirectory: unknown tag 32934\nTIFFReadDirectory: unknown tag 32934"
+        },
+        "status": "pixel_mismatch",
+        "details": {
+          "frame_index": 0,
+          "max_abs_diff": 255
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/ojpeg_single_strip_no_rowsperstrip.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/ojpeg_single_strip_no_rowsperstrip.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            234,
+            213
+          ],
+          "n_frames": 1,
+          "tag_count": 19,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "e2b2516340b6d96d7cf68b5ba7c50857",
+              "bytes": 149526
+            }
+          ],
+          "error": null,
+          "stderr": "TIFFFetchNormalTag: Defined set_get_field_type of custom tag 0 (Tag 0) is TIFF_SETGET_UNDEFINED and thus tag is not read from file.\nTIFFFetchNormalTag: Defined set_get_field_type of custom tag 0 (Tag 0) is TIFF_SETGET_UNDEFINED and thus tag"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/ojpeg_single_strip_no_rowsperstrip.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            234,
+            213
+          ],
+          "n_frames": 1,
+          "tag_count": 19,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "21a78cef6781e1f99d0fe4971adcb49b",
+              "bytes": 149526
+            }
+          ],
+          "error": null
+        },
+        "status": "pixel_mismatch",
+        "details": {
+          "frame_index": 0,
+          "max_abs_diff": 255
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/ojpeg_zackthecat_subsamp22_single_strip.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/ojpeg_zackthecat_subsamp22_single_strip.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            234,
+            213
+          ],
+          "n_frames": 1,
+          "tag_count": 21,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "e2b2516340b6d96d7cf68b5ba7c50857",
+              "bytes": 149526
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/ojpeg_zackthecat_subsamp22_single_strip.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            234,
+            213
+          ],
+          "n_frames": 1,
+          "tag_count": 21,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "21a78cef6781e1f99d0fe4971adcb49b",
+              "bytes": 149526
+            }
+          ],
+          "error": null
+        },
+        "status": "pixel_mismatch",
+        "details": {
+          "frame_index": 0,
+          "max_abs_diff": 255
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/palette-1c-1b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/palette-1c-1b.tiff",
+          "opened": true,
+          "mode": "P",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "c5a3b731de95350884fa3601d3dd8a16",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/palette-1c-1b.tiff",
+          "opened": true,
+          "mode": "P",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "c5a3b731de95350884fa3601d3dd8a16",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/palette-1c-4b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/palette-1c-4b.tiff",
+          "opened": true,
+          "mode": "P",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "dc45d57170065600c0561be47d89c5e8",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/palette-1c-4b.tiff",
+          "opened": true,
+          "mode": "P",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "dc45d57170065600c0561be47d89c5e8",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/palette-1c-8b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/palette-1c-8b.tiff",
+          "opened": true,
+          "mode": "P",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "b52f3991ca2d715c84897372c2be47c0",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/palette-1c-8b.tiff",
+          "opened": true,
+          "mode": "P",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 15,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "b52f3991ca2d715c84897372c2be47c0",
+              "bytes": 23707
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/quad-lzw-compat.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/quad-lzw-compat.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            512,
+            384
+          ],
+          "n_frames": 1,
+          "tag_count": 13,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "5cba29eef66238f2092900afdcf6ca6a",
+              "bytes": 589824
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/quad-lzw-compat.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            512,
+            384
+          ],
+          "n_frames": 1,
+          "tag_count": 13,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "5cba29eef66238f2092900afdcf6ca6a",
+              "bytes": 589824
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/quad-tile.jpg.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/quad-tile.jpg.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            512,
+            384
+          ],
+          "n_frames": 1,
+          "tag_count": 18,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "1378b7f769954df20b837414ab0ae17e",
+              "bytes": 589824
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/quad-tile.jpg.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            512,
+            384
+          ],
+          "n_frames": 1,
+          "tag_count": 18,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "522e39e91c724a9ffb50fa80555f5126",
+              "bytes": 589824
+            }
+          ],
+          "error": null
+        },
+        "status": "pixel_mismatch",
+        "details": {
+          "frame_index": 0,
+          "max_abs_diff": 4
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/rgb-3c-16b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/rgb-3c-16b.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "b5f48f2d633bce89c1fd4f7231441689",
+              "bytes": 71121
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/rgb-3c-16b.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "b5f48f2d633bce89c1fd4f7231441689",
+              "bytes": 71121
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/rgb-3c-8b.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/rgb-3c-8b.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "37cf418f57b2a10f272dfa7d6ea20f88",
+              "bytes": 71121
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/rgb-3c-8b.tiff",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            157,
+            151
+          ],
+          "n_frames": 1,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "37cf418f57b2a10f272dfa7d6ea20f88",
+              "bytes": 71121
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/test_float64_predictor2_be_lzw.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_float64_predictor2_be_lzw.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_float64_predictor2_be_lzw.tif'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_float64_predictor2_be_lzw.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_float64_predictor2_be_lzw.tif'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_float64_predictor2_be_lzw.tif'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_float64_predictor2_be_lzw.tif'"
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/test_float64_predictor2_le_lzw.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_float64_predictor2_le_lzw.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_float64_predictor2_le_lzw.tif'"
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_float64_predictor2_le_lzw.tif",
+          "opened": false,
+          "mode": null,
+          "size": null,
+          "n_frames": null,
+          "tag_count": null,
+          "frames": [
+
+          ],
+          "error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_float64_predictor2_le_lzw.tif'"
+        },
+        "status": "both_failed",
+        "details": {
+          "system_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_float64_predictor2_le_lzw.tif'",
+          "preload_error": "UnidentifiedImageError: cannot identify image file '/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_float64_predictor2_le_lzw.tif'"
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/test_ifd_loop_subifd.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_subifd.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            1,
+            1
+          ],
+          "n_frames": 5,
+          "tag_count": 11,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "ebc87031f4a6e78795e5218a7f5415a5",
+              "bytes": 3
+            },
+            {
+              "index": 1,
+              "md5": "e935977adabfae3c58cff6d5368e852a",
+              "bytes": 3
+            },
+            {
+              "index": 2,
+              "md5": "9202f721f074f745a3f7d597a0f0e235",
+              "bytes": 3
+            },
+            {
+              "index": 3,
+              "md5": "2ed18fd558f8ea8a008743e3ee4de984",
+              "bytes": 3
+            },
+            {
+              "index": 4,
+              "md5": "2c43e11ac91407146784662d63362503",
+              "bytes": 3
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_subifd.tif",
+          "opened": true,
+          "mode": "RGB",
+          "size": [
+            1,
+            1
+          ],
+          "n_frames": 5,
+          "tag_count": 11,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "ebc87031f4a6e78795e5218a7f5415a5",
+              "bytes": 3
+            },
+            {
+              "index": 1,
+              "md5": "e935977adabfae3c58cff6d5368e852a",
+              "bytes": 3
+            },
+            {
+              "index": 2,
+              "md5": "9202f721f074f745a3f7d597a0f0e235",
+              "bytes": 3
+            },
+            {
+              "index": 3,
+              "md5": "2ed18fd558f8ea8a008743e3ee4de984",
+              "bytes": 3
+            },
+            {
+              "index": 4,
+              "md5": "2c43e11ac91407146784662d63362503",
+              "bytes": 3
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/test_ifd_loop_to_first.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_to_first.tif",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            1,
+            1
+          ],
+          "n_frames": 2,
+          "tag_count": 12,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "8ce4b16b22b58894aa86c421e8759df3",
+              "bytes": 1
+            },
+            {
+              "index": 1,
+              "md5": "8ce4b16b22b58894aa86c421e8759df3",
+              "bytes": 1
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_to_first.tif",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            1,
+            1
+          ],
+          "n_frames": 2,
+          "tag_count": 12,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "8ce4b16b22b58894aa86c421e8759df3",
+              "bytes": 1
+            },
+            {
+              "index": 1,
+              "md5": "8ce4b16b22b58894aa86c421e8759df3",
+              "bytes": 1
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/test_ifd_loop_to_self.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_to_self.tif",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            20,
+            20
+          ],
+          "n_frames": 1,
+          "tag_count": 12,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "a50b12fbee6bb568536dbd8b3cbd2115",
+              "bytes": 400
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_ifd_loop_to_self.tif",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            20,
+            20
+          ],
+          "n_frames": 1,
+          "tag_count": 12,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "a50b12fbee6bb568536dbd8b3cbd2115",
+              "bytes": 400
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/test_two_ifds.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_two_ifds.tif",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            1,
+            1
+          ],
+          "n_frames": 2,
+          "tag_count": 12,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "8ce4b16b22b58894aa86c421e8759df3",
+              "bytes": 1
+            },
+            {
+              "index": 1,
+              "md5": "8ce4b16b22b58894aa86c421e8759df3",
+              "bytes": 1
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/test_two_ifds.tif",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            1,
+            1
+          ],
+          "n_frames": 2,
+          "tag_count": 12,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "8ce4b16b22b58894aa86c421e8759df3",
+              "bytes": 1
+            },
+            {
+              "index": 1,
+              "md5": "8ce4b16b22b58894aa86c421e8759df3",
+              "bytes": 1
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/testfax3_bug54_1dnoEOL.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/testfax3_bug54_1dnoEOL.tif",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            1728,
+            2320
+          ],
+          "n_frames": 1,
+          "tag_count": 16,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "eea10b1694586e1c20deeae0e33a9a99",
+              "bytes": 501120
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/testfax3_bug54_1dnoEOL.tif",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            1728,
+            2320
+          ],
+          "n_frames": 1,
+          "tag_count": 16,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "eea10b1694586e1c20deeae0e33a9a99",
+              "bytes": 501120
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/testfax3_bug_513.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/testfax3_bug_513.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            32,
+            2
+          ],
+          "n_frames": 1,
+          "tag_count": 12,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "00797a361de46931284f8762cce46cfa",
+              "bytes": 8
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/testfax3_bug_513.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            32,
+            2
+          ],
+          "n_frames": 1,
+          "tag_count": 12,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "00797a361de46931284f8762cce46cfa",
+              "bytes": 8
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/testfax4.tiff",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/testfax4.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            2453,
+            3369
+          ],
+          "n_frames": 1,
+          "tag_count": 19,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "bfe00314921758417ba6b49bf59350af",
+              "bytes": 1034283
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/testfax4.tiff",
+          "opened": true,
+          "mode": "1",
+          "size": [
+            2453,
+            3369
+          ],
+          "n_frames": 1,
+          "tag_count": 19,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "bfe00314921758417ba6b49bf59350af",
+              "bytes": 1034283
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/tiff_with_subifd_chain.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/tiff_with_subifd_chain.tif",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            1024,
+            512
+          ],
+          "n_frames": 2,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "9b04dfd99b2b3bd7b01d90551eadc303",
+              "bytes": 524288
+            },
+            {
+              "index": 1,
+              "md5": "59071590099d21dd439896592338bf95",
+              "bytes": 524288
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/tiff_with_subifd_chain.tif",
+          "opened": true,
+          "mode": "L",
+          "size": [
+            1024,
+            512
+          ],
+          "n_frames": 2,
+          "tag_count": 14,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "9b04dfd99b2b3bd7b01d90551eadc303",
+              "bytes": 524288
+            },
+            {
+              "index": 1,
+              "md5": "59071590099d21dd439896592338bf95",
+              "bytes": 524288
+            }
+          ],
+          "error": null
+        },
+        "status": "identical",
+        "details": {
+        }
+      },
+      {
+        "path": "upstream/libtiff/test/images/webp_lossless_rgba_alpha_fully_opaque.tif",
+        "system": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/webp_lossless_rgba_alpha_fully_opaque.tif",
+          "opened": true,
+          "mode": "RGBA",
+          "size": [
+            20,
+            20
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "580b4753068c6fa0c9ba09257a04d944",
+              "bytes": 1600
+            }
+          ],
+          "error": null
+        },
+        "preload": {
+          "path": "/home/sariel/prog/26/ai/libtiff/upstream/libtiff/test/images/webp_lossless_rgba_alpha_fully_opaque.tif",
+          "opened": true,
+          "mode": "RGBA",
+          "size": [
+            20,
+            20
+          ],
+          "n_frames": 1,
+          "tag_count": 17,
+          "frames": [
+            {
+              "index": 0,
+              "md5": "580b4753068c6fa0c9ba09257a04d944",
+              "bytes": 1600
+            }
+          ],
+          "error": null,
+          "stderr": "TIFFReadDirectory: unknown tag 33550\nTIFFReadDirectory: unknown tag 33922\nTIFFReadDirectory: unknown tag 34735\nTIFFReadDirectory: unknown tag 34737\nTIFFReadDirectory: unknown tag 42112\nTIFFReadDirectory: unknown tag 33550\nTIFFReadDirectory:"
+        },
+        "status": "identical",
+        "details": {
+        }
+      }
+    ]
+  },
+  "benchmark": {
+    "iterations": 5,
+    "dimension": 2048,
+    "files": [
+      {
+        "file": "bench_none.tif",
+        "pillow": {
+          "system": {
+            "median_ms": 7.380940951406956,
+            "times_ms": [
+              30.869,
+              12.501,
+              7.296,
+              7.381,
+              7.303
+            ]
+          },
+          "preload": {
+            "median_ms": 4.681864287704229,
+            "times_ms": [
+              28.534,
+              9.892,
+              4.356,
+              4.682,
+              4.651
+            ]
+          }
+        },
+        "c_bench": {
+          "system": {
+            "median_ms": 4.308,
+            "times_ms": [
+              11.678,
+              11.275,
+              4.308,
+              4.095,
+              3.994
+            ],
+            "max_rss_kb": 33412,
+            "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
+          },
+          "preload": {
+            "median_ms": 31.667,
+            "times_ms": [
+              30.556,
+              31.227,
+              32.026,
+              31.667,
+              32.4
+            ],
+            "max_rss_kb": 36196,
+            "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
+          }
+        }
+      },
+      {
+        "file": "bench_lzw.tif",
+        "pillow": {
+          "system": {
+            "median_ms": 30.136829242110252,
+            "times_ms": [
+              54.002,
+              34.976,
+              30.137,
+              29.391,
+              29.492
+            ]
+          },
+          "preload": {
+            "median_ms": 99.19753577560186,
+            "times_ms": [
+              124.162,
+              106.052,
+              99.198,
+              98.657,
+              97.029
+            ]
+          }
+        },
+        "c_bench": {
+          "system": {
+            "median_ms": 52.995,
+            "times_ms": [
+              60.444,
+              59.94,
+              52.995,
+              52.616,
+              52.886
+            ],
+            "max_rss_kb": 37956,
+            "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
+          },
+          "preload": {
+            "median_ms": 211.079,
+            "times_ms": [
+              211.079,
+              211.489,
+              210.651,
+              209.74,
+              212.158
+            ],
+            "max_rss_kb": 36452,
+            "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
+          }
+        }
+      },
+      {
+        "file": "bench_deflate.tif",
+        "pillow": {
+          "system": {
+            "median_ms": 8.175243623554707,
+            "times_ms": [
+              32.429,
+              13.467,
+              7.613,
+              8.175,
+              7.342
+            ]
+          },
+          "preload": {
+            "median_ms": 4.807299003005028,
+            "times_ms": [
+              28.142,
+              10.299,
+              4.807,
+              4.769,
+              4.534
+            ]
+          }
+        },
+        "c_bench": {
+          "system": {
+            "median_ms": 3.908,
+            "times_ms": [
+              11.009,
+              9.789,
+              3.908,
+              3.682,
+              3.405
+            ],
+            "max_rss_kb": 33704,
+            "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
+          },
+          "preload": {
+            "median_ms": 25.514,
+            "times_ms": [
+              34.81,
+              25.734,
+              25.514,
+              25.221,
+              25.2
+            ],
+            "max_rss_kb": 36152,
+            "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
+          }
+        }
+      },
+      {
+        "file": "bench_jpeg_tiled.tif",
+        "pillow": {
+          "system": {
+            "median_ms": 59.265153016895056,
+            "times_ms": [
+              82.519,
+              63.137,
+              59.265,
+              58.788,
+              57.44
+            ]
+          },
+          "preload": {
+            "median_ms": 70.35639882087708,
+            "times_ms": [
+              111.037,
+              75.19,
+              69.44,
+              69.275,
+              70.356
+            ]
+          }
+        },
+        "c_bench": {
+          "system": {
+            "median_ms": 110.61,
+            "times_ms": [
+              119.36,
+              114.394,
+              110.61,
+              110.559,
+              110.526
+            ],
+            "max_rss_kb": 28696,
+            "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
+          },
+          "preload": {
+            "median_ms": 155.095,
+            "times_ms": [
+              180.712,
+              154.146,
+              155.095,
+              155.869,
+              153.249
+            ],
+            "max_rss_kb": 36584,
+            "rss_source": "/tmp/sariel/libtiff/r3_perf/time"
+          }
+        }
+      }
+    ]
+  }
+}

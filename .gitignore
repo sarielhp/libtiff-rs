@@ -2,6 +2,7 @@ archive/
 upstream/
 target/
 fuzz/build-c-libtiff/
+fuzz/build-r3-c-libtiff/
 fuzz/r1-adapter/target/
 fuzz/bin/
 fuzz/corpus/

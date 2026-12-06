@@ -1284,11 +1284,18 @@ pub extern "C" fn TIFFRawStripSize64(tif: *mut TiffHandle, strip: u32) -> u64 {
 
 #[no_mangle]
 pub extern "C" fn TIFFRawStripSize(tif: *mut TiffHandle, strip: u32) -> i64 {
-    guard(0, || {
+    guard(-1, || {
         // SAFETY: live handle checked by doc_ref.
         unsafe { doc_ref(tif) }
-            .map(|d| d.geometry().raw_strip_size(strip, &d.info().strip_byte_counts) as i64)
-            .unwrap_or(0)
+            .map(|d| {
+                let sz = d.raw_strip_size_64(strip);
+                if sz == u64::MAX {
+                    -1
+                } else {
+                    i64::try_from(sz).unwrap_or(0)
+                }
+            })
+            .unwrap_or(-1)
     })
 }
 

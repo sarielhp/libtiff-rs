@@ -1,0 +1,7 @@
+{
+  global:
+    r3_c_probe;
+    r3_c_probe_free;
+  local:
+    *;
+};

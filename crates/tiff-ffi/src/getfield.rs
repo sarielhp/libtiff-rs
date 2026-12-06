@@ -567,13 +567,13 @@ fn resolve(
         // C0 arrays (floats for WhitePoint & friends are f32**).
         let elem_type = if field.field_type == TiffDataType::Ascii {
             TiffDataType::Ascii
-        } else if matches!(field.setget, TiffSetGetFieldType::C0Float)
-            || field.field_type == TiffDataType::Rational
-        {
+        } else if matches!(field.setget, TiffSetGetFieldType::C0Double) {
+            TiffDataType::Double
+        } else if matches!(field.setget, TiffSetGetFieldType::C0Float) {
             TiffDataType::Float
-        } else if matches!(field.setget, TiffSetGetFieldType::C0Double)
-            || field.field_type == TiffDataType::Srational
-        {
+        } else if field.field_type == TiffDataType::Rational {
+            TiffDataType::Float
+        } else if field.field_type == TiffDataType::Srational {
             TiffDataType::Double
         } else {
             field.field_type
