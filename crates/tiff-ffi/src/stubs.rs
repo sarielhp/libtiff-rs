@@ -1,21 +1,20 @@
-//! Tier-4 write-deferred and remaining stub entry points.
-//!
-//! This build is a read-path library: writing directories, strips and
-//! tiles is deferred, so the write functions report through the error
-//! handler and return the conventional C error sentinels (`0` for
-//! `int` returns, `-1` for `tmsize_t` returns, no-op for `void`).
-//! Signatures follow `tiffio.h` / `tiffiop.h`.
+//! Write-path FFI entry points (R4a sequential create/write + R4b
+//! read-update stubs). Signatures follow `tiffio.h` / `tiffiop.h`.
 
-use std::ffi::{c_int, c_void};
+use std::ffi::{c_char, c_int, c_void};
 
-use crate::{guard, TiffHandle};
+use crate::{cstr_string, guard, TiffHandle};
 
 fn report(tif: *mut TiffHandle, module: &str) {
     crate::handlers::emit_error(
         tif,
         module,
-        "writing is not supported (read-only library)",
+        "mutation/custom directory operation deferred to R4b",
     );
+}
+
+fn emit_core_err(tif: *mut TiffHandle, module: &str, err: tiff_core::error::TiffCoreError) {
+    crate::handlers::emit_error(tif, module, &format!("{err}"));
 }
 
 macro_rules! stub_int {
@@ -32,12 +31,60 @@ macro_rules! stub_int {
 
 stub_int!(TIFFCheckpointDirectory, "TIFFCheckpointDirectory");
 stub_int!(TIFFCreateDirectory, "TIFFCreateDirectory");
-stub_int!(TIFFFlush, "TIFFFlush");
-stub_int!(TIFFFlushData, "TIFFFlushData");
-stub_int!(TIFFRewriteDirectory, "TIFFRewriteDirectory");
+
+#[no_mangle]
+pub extern "C" fn TIFFRewriteDirectory(tif: *mut TiffHandle) -> c_int {
+    guard(0, || {
+        if tif.is_null() {
+            return 0;
+        }
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.rewrite_directory() {
+            Ok(()) => 1,
+            Err(e) => {
+                emit_core_err(tif, "TIFFRewriteDirectory", e);
+                0
+            }
+        }
+    })
+}
 stub_int!(TIFFUnlinkDirectory, "TIFFUnlinkDirectory");
 stub_int!(TIFFDeferStrileArrayWriting, "TIFFDeferStrileArrayWriting");
 stub_int!(TIFFForceStrileArrayWriting, "TIFFForceStrileArrayWriting");
+
+#[no_mangle]
+pub extern "C" fn TIFFFlush(tif: *mut TiffHandle) -> c_int {
+    guard(0, || {
+        if tif.is_null() {
+            return 0;
+        }
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.flush() {
+            Ok(()) => 1,
+            Err(e) => {
+                emit_core_err(tif, "TIFFFlush", e);
+                0
+            }
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn TIFFFlushData(tif: *mut TiffHandle) -> c_int {
+    guard(0, || {
+        if tif.is_null() {
+            return 0;
+        }
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.flush_data() {
+            Ok(()) => 1,
+            Err(e) => {
+                emit_core_err(tif, "TIFFFlushData", e);
+                0
+            }
+        }
+    })
+}
 
 #[no_mangle]
 pub extern "C" fn TIFFCreateCustomDirectory(
@@ -80,8 +127,17 @@ pub extern "C" fn TIFFWriteCustomDirectory(
 #[no_mangle]
 pub extern "C" fn TIFFWriteDirectory(tif: *mut TiffHandle) -> c_int {
     guard(0, || {
-        report(tif, "TIFFWriteDirectory");
-        0
+        if tif.is_null() {
+            return 0;
+        }
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.write_directory() {
+            Ok(()) => 1,
+            Err(e) => {
+                emit_core_err(tif, "TIFFWriteDirectory", e);
+                0
+            }
+        }
     })
 }
 
@@ -92,20 +148,41 @@ pub extern "C" fn TIFFWriteBufferSetup(
     _size: i64,
 ) -> c_int {
     guard(0, || {
-        report(tif, "TIFFWriteBufferSetup");
-        0
+        if tif.is_null() {
+            return 0;
+        }
+        let doc = unsafe { &(*tif).doc };
+        if !doc.is_write_mode() {
+            crate::handlers::emit_error(
+                tif,
+                "TIFFWriteBufferSetup",
+                "file not opened for writing",
+            );
+            return 0;
+        }
+        1
     })
 }
 
 #[no_mangle]
 pub extern "C" fn TIFFWriteCheck(
     tif: *mut TiffHandle,
-    _is_tiled: c_int,
-    _tagname: *const std::ffi::c_char,
+    is_tiled: c_int,
+    tagname: *const c_char,
 ) -> c_int {
     guard(0, || {
-        report(tif, "TIFFWriteCheck");
-        0
+        if tif.is_null() {
+            return 0;
+        }
+        let module = cstr_string(tagname).unwrap_or_else(|| "TIFFWriteCheck".to_string());
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.write_check(is_tiled, &module) {
+            Ok(()) => 1,
+            Err(e) => {
+                emit_core_err(tif, &module, e);
+                0
+            }
+        }
     })
 }
 
@@ -113,27 +190,50 @@ pub extern "C" fn TIFFWriteCheck(
 pub extern "C" fn TIFFSetupStrips(tif: *mut TiffHandle) -> c_int {
     guard(0, || {
         if tif.is_null() {
-            0
-        } else {
-            report(tif, "TIFFSetupStrips");
-            0
+            return 0;
+        }
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.setup_strips() {
+            Ok(()) => 1,
+            Err(e) => {
+                emit_core_err(tif, "TIFFSetupStrips", e);
+                0
+            }
         }
     })
 }
 
 #[no_mangle]
-pub extern "C" fn TIFFUnsetField(tif: *mut TiffHandle, _tag: u32) -> c_int {
+pub extern "C" fn TIFFUnsetField(tif: *mut TiffHandle, tag: u32) -> c_int {
     guard(0, || {
-        report(tif, "TIFFUnsetField");
-        0
+        if tif.is_null() {
+            return 0;
+        }
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.unset_field(tag) {
+            Ok(()) => 1,
+            Err(e) => {
+                emit_core_err(tif, "TIFFUnsetField", e);
+                0
+            }
+        }
     })
 }
 
 #[no_mangle]
-pub extern "C" fn TIFFSetCompressionScheme(tif: *mut TiffHandle, _scheme: c_int) -> c_int {
+pub extern "C" fn TIFFSetCompressionScheme(tif: *mut TiffHandle, scheme: c_int) -> c_int {
     guard(0, || {
-        report(tif, "TIFFSetCompressionScheme");
-        0
+        if tif.is_null() || scheme < 0 || scheme > u16::MAX as c_int {
+            return 0;
+        }
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.set_compression_scheme(scheme as u16) {
+            Ok(()) => 1,
+            Err(e) => {
+                emit_core_err(tif, "TIFFSetCompressionScheme", e);
+                0
+            }
+        }
     })
 }
 
@@ -147,80 +247,203 @@ pub extern "C" fn TIFFSetWriteOffset(tif: *mut TiffHandle, _off: u64) {
 #[no_mangle]
 pub extern "C" fn TIFFWriteScanline(
     tif: *mut TiffHandle,
-    _buf: *const c_void,
-    _row: u32,
-    _sample: u16,
+    buf: *const c_void,
+    row: u32,
+    sample: u16,
 ) -> c_int {
     guard(-1, || {
-        report(tif, "TIFFWriteScanline");
-        -1
+        if tif.is_null() || buf.is_null() {
+            crate::handlers::emit_error(tif, "TIFFWriteScanline", "NULL buffer or handle");
+            return -1;
+        }
+        let doc = unsafe { &mut (*tif).doc };
+        let scanline = doc.scanline_size_64() as usize;
+        let slice = if scanline == 0 {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(buf as *const u8, scanline) }
+        };
+        match doc.write_scanline(slice, row, sample) {
+            Ok(()) => {
+                unsafe { (*tif).cur_row = row };
+                1
+            }
+            Err(e) => {
+                emit_core_err(tif, "TIFFWriteScanline", e);
+                -1
+            }
+        }
     })
 }
 
 #[no_mangle]
 pub extern "C" fn TIFFWriteEncodedStrip(
     tif: *mut TiffHandle,
-    _strip: u32,
-    _data: *const c_void,
-    _cc: i64,
+    strip: u32,
+    data: *const c_void,
+    cc: i64,
 ) -> i64 {
     guard(-1, || {
-        report(tif, "TIFFWriteEncodedStrip");
-        -1
+        if tif.is_null() || cc < 0 || (cc > 0 && data.is_null()) {
+            crate::handlers::emit_error(
+                tif,
+                "TIFFWriteEncodedStrip",
+                "Invalid buffer or byte count",
+            );
+            return -1;
+        }
+        let slice = if cc == 0 {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(data as *const u8, cc as usize) }
+        };
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.write_encoded_strip(strip, slice) {
+            Ok(n) => {
+                unsafe { (*tif).cur_strip = strip };
+                n as i64
+            }
+            Err(e) => {
+                emit_core_err(tif, "TIFFWriteEncodedStrip", e);
+                -1
+            }
+        }
     })
 }
 
 #[no_mangle]
 pub extern "C" fn TIFFWriteRawStrip(
     tif: *mut TiffHandle,
-    _strip: u32,
-    _data: *const c_void,
-    _cc: i64,
+    strip: u32,
+    data: *const c_void,
+    cc: i64,
 ) -> i64 {
     guard(-1, || {
-        report(tif, "TIFFWriteRawStrip");
-        -1
+        if tif.is_null() || cc < 0 || (cc > 0 && data.is_null()) {
+            crate::handlers::emit_error(
+                tif,
+                "TIFFWriteRawStrip",
+                "Invalid buffer or byte count",
+            );
+            return -1;
+        }
+        let slice = if cc == 0 {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(data as *const u8, cc as usize) }
+        };
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.write_raw_strip(strip, slice) {
+            Ok(n) => {
+                unsafe { (*tif).cur_strip = strip };
+                n as i64
+            }
+            Err(e) => {
+                emit_core_err(tif, "TIFFWriteRawStrip", e);
+                -1
+            }
+        }
     })
 }
 
 #[no_mangle]
 pub extern "C" fn TIFFWriteEncodedTile(
     tif: *mut TiffHandle,
-    _tile: u32,
-    _data: *const c_void,
-    _cc: i64,
+    tile: u32,
+    data: *const c_void,
+    cc: i64,
 ) -> i64 {
     guard(-1, || {
-        report(tif, "TIFFWriteEncodedTile");
-        -1
+        if tif.is_null() || cc < 0 || (cc > 0 && data.is_null()) {
+            crate::handlers::emit_error(
+                tif,
+                "TIFFWriteEncodedTile",
+                "Invalid buffer or byte count",
+            );
+            return -1;
+        }
+        let slice = if cc == 0 {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(data as *const u8, cc as usize) }
+        };
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.write_encoded_tile(tile, slice) {
+            Ok(n) => {
+                unsafe { (*tif).cur_tile = tile };
+                n as i64
+            }
+            Err(e) => {
+                emit_core_err(tif, "TIFFWriteEncodedTile", e);
+                -1
+            }
+        }
     })
 }
 
 #[no_mangle]
 pub extern "C" fn TIFFWriteRawTile(
     tif: *mut TiffHandle,
-    _tile: u32,
-    _data: *const c_void,
-    _cc: i64,
+    tile: u32,
+    data: *const c_void,
+    cc: i64,
 ) -> i64 {
     guard(-1, || {
-        report(tif, "TIFFWriteRawTile");
-        -1
+        if tif.is_null() || cc < 0 || (cc > 0 && data.is_null()) {
+            crate::handlers::emit_error(
+                tif,
+                "TIFFWriteRawTile",
+                "Invalid buffer or byte count",
+            );
+            return -1;
+        }
+        let slice = if cc == 0 {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(data as *const u8, cc as usize) }
+        };
+        let doc = unsafe { &mut (*tif).doc };
+        match doc.write_raw_tile(tile, slice) {
+            Ok(n) => {
+                unsafe { (*tif).cur_tile = tile };
+                n as i64
+            }
+            Err(e) => {
+                emit_core_err(tif, "TIFFWriteRawTile", e);
+                -1
+            }
+        }
     })
 }
 
 #[no_mangle]
 pub extern "C" fn TIFFWriteTile(
     tif: *mut TiffHandle,
-    _buf: *const c_void,
-    _x: u32,
-    _y: u32,
-    _z: u32,
-    _sample: u16,
+    buf: *const c_void,
+    x: u32,
+    y: u32,
+    z: u32,
+    sample: u16,
 ) -> i64 {
     guard(-1, || {
-        report(tif, "TIFFWriteTile");
-        -1
+        if tif.is_null() || buf.is_null() {
+            crate::handlers::emit_error(tif, "TIFFWriteTile", "NULL buffer or handle");
+            return -1;
+        }
+        let doc = unsafe { &mut (*tif).doc };
+        let tile_bytes = doc.tile_size_64() as usize;
+        let slice = if tile_bytes == 0 {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(buf as *const u8, tile_bytes) }
+        };
+        match doc.write_tile(slice, x, y, z, sample) {
+            Ok(n) => n as i64,
+            Err(e) => {
+                emit_core_err(tif, "TIFFWriteTile", e);
+                -1
+            }
+        }
     })
 }
 

@@ -23,15 +23,18 @@
 //! image.
 
 use std::collections::{BTreeMap, HashSet};
-use std::io::{Cursor, Read, Seek, SeekFrom};
+use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 
 use tiff::decoder::ifd::Value as IfdValue;
 use tiff::decoder::Decoder;
 use tiff::tags::{ByteOrder, IfdPointer};
 
 use crate::codec_query::is_predictor_capable;
+use crate::encode::{
+    encode_chunk, refresh_write_snapshot, write_chunk_at, write_ifd, TiffWriteState, WriteOpenMode,
+};
 use crate::error::{CoreResult, OpenOptions, TiffCoreError};
-use crate::fields::{FieldInfo, FieldRegistry};
+use crate::fields::{FieldInfo, FieldRegistry, TiffDataType};
 use crate::geometry::ImageGeometry;
 use crate::tags::{IfdTagMap, TagValue};
 
@@ -256,11 +259,36 @@ struct CachedStrip {
     data: Vec<u8>,
 }
 
-/// A TIFF document: a seekable reader, its directory snapshots, a field
+#[derive(Debug)]
+enum IoBackend<R: Read + Seek> {
+    Read(Decoder<R>),
+    Write(R),
+}
+
+impl<R: Read + Seek> IoBackend<R> {
+    fn inner_mut(&mut self) -> &mut R {
+        match self {
+            Self::Read(dec) => dec.inner(),
+            Self::Write(w) => w,
+        }
+    }
+
+    fn decoder_mut(&mut self) -> CoreResult<&mut Decoder<R>> {
+        match self {
+            Self::Read(dec) => Ok(dec),
+            Self::Write(_) => Err(TiffCoreError::InvalidArgument(
+                "read operation not supported in write mode".to_string(),
+            )),
+        }
+    }
+}
+
+/// A TIFF document: a seekable reader/writer, its directory snapshots, a field
 /// registry and open options.  Construct with [`TiffDocument::open`].
 #[derive(Debug)]
 pub struct TiffDocument<R: Read + Seek> {
-    decoder: Decoder<R>,
+    io: IoBackend<R>,
+    write_state: Option<TiffWriteState>,
     options: OpenOptions,
     registry: FieldRegistry,
     info: DirectoryInfo,
@@ -310,7 +338,8 @@ impl<R: Read + Seek> TiffDocument<R> {
         let big_endian_file = matches!(decoder.byte_order(), ByteOrder::BigEndian);
         let first_offset = decoder.ifd_pointer().map(|p| p.0).unwrap_or(0);
         let mut doc = TiffDocument {
-            decoder,
+            io: IoBackend::Read(decoder),
+            write_state: None,
             options,
             registry: FieldRegistry::standard(),
             info: empty_info(first_offset),
@@ -426,7 +455,12 @@ impl<R: Read + Seek> TiffDocument<R> {
 
     /// Access the underlying reader (position is unspecified).
     pub fn inner(&mut self) -> &mut R {
-        self.decoder.inner()
+        self.io.inner_mut()
+    }
+
+    /// Whether the document was opened in write mode (`"w..."`).
+    pub fn is_write_mode(&self) -> bool {
+        self.write_state.is_some()
     }
 
     /// Geometry view of the current directory.
@@ -583,11 +617,23 @@ impl<R: Read + Seek> TiffDocument<R> {
 
     /// Position on main-chain directory `n` (`TIFFSetDirectory`).
     pub fn set_directory(&mut self, n: u32) -> CoreResult<()> {
+        if self.is_write_mode() {
+            if let Some(st) = &self.write_state {
+                if n == st.dir_index {
+                    return Ok(());
+                }
+            }
+            return Err(TiffCoreError::InvalidDirectory(n));
+        }
         let offsets = self.ensure_main_offsets()?;
         let Some(&offset) = offsets.get(n as usize) else {
             return Err(TiffCoreError::InvalidDirectory(n));
         };
-        match self.decoder.seek_to_image(n as usize) {
+        let res = {
+            let dec = self.io.decoder_mut()?;
+            dec.seek_to_image(n as usize)
+        };
+        match res {
             Ok(()) => {
                 self.main_index = n;
                 self.decoder_matches = true;
@@ -619,12 +665,21 @@ impl<R: Read + Seek> TiffDocument<R> {
 
     /// Advance to the next main-chain directory. See [`Self::read_directory`].
     pub fn next_image(&mut self) -> CoreResult<bool> {
+        if self.is_write_mode() {
+            return Ok(false);
+        }
         if !self.decoder_matches {
-            if self.decoder.seek_to_image(self.main_index as usize).is_ok() {
-                self.decoder_matches = true;
+            if let Ok(dec) = self.io.decoder_mut() {
+                if dec.seek_to_image(self.main_index as usize).is_ok() {
+                    self.decoder_matches = true;
+                }
             }
         }
-        match self.decoder.next_image() {
+        let next_res = {
+            let dec = self.io.decoder_mut()?;
+            dec.next_image()
+        };
+        match next_res {
             Ok(()) => {
                 self.main_index += 1;
                 self.decoder_matches = true;
@@ -706,7 +761,11 @@ impl<R: Read + Seek> TiffDocument<R> {
 
     /// Whether `tag` is present in the current directory.
     pub fn has_tag(&self, tag: u32) -> bool {
-        self.values.contains_key(&tag)
+        if let Some(st) = &self.write_state {
+            st.tags.contains_key(&tag)
+        } else {
+            self.values.contains_key(&tag)
+        }
     }
 
     /// Tags present in the current directory, ascending.
@@ -824,7 +883,7 @@ impl<R: Read + Seek> TiffDocument<R> {
             });
         }
         self.check_alloc(bytecount)?;
-        let reader = self.decoder.inner();
+        let reader = self.io.inner_mut();
         reader.seek(SeekFrom::Start(offset))?;
         reader.read_exact(&mut out[..n])?;
         Ok(n)
@@ -835,7 +894,7 @@ impl<R: Read + Seek> TiffDocument<R> {
         self.check_alloc(bytecount)?;
         let n = usize::try_from(bytecount)
             .map_err(|_| TiffCoreError::LimitsExceeded("raw chunk too large".to_string()))?;
-        let reader = self.decoder.inner();
+        let reader = self.io.inner_mut();
         let file_len = reader.seek(SeekFrom::End(0))?;
         if offset > file_len || bytecount > file_len - offset {
             return Err(TiffCoreError::Io(std::io::Error::from(
@@ -1039,17 +1098,19 @@ impl<R: Read + Seek> TiffDocument<R> {
     }
 
     fn rebuild_main_snapshot(&mut self) {
-        let offset = self
-            .decoder
+        let IoBackend::Read(ref mut decoder) = self.io else {
+            return;
+        };
+        let offset = decoder
             .ifd_pointer()
             .map(|p| p.0)
             .unwrap_or(self.info.offset);
         let next_offset = {
-            let ifd = self.decoder.image_ifd();
+            let ifd = decoder.image_ifd();
             ifd.directory().next().map(|p| p.0)
         };
         let mut values: BTreeMap<u32, IfdValue> = BTreeMap::new();
-        for item in self.decoder.tag_iter() {
+        for item in decoder.tag_iter() {
             if let Ok((tag, value)) = item {
                 values.insert(u32::from(tag.to_u16()), value);
             }
@@ -1058,6 +1119,13 @@ impl<R: Read + Seek> TiffDocument<R> {
         self.info = build_info(&self.values, offset, next_offset);
         self.geometry = self.info.geometry();
         self.tag_map = build_tag_map(&self.values, &self.info);
+        if self.values.contains_key(&333) {
+            let be = self.big_endian_file;
+            let bt = self.bigtiff_file;
+            if let Some(s) = read_raw_ifd_ascii(self.io.inner_mut(), offset, be, bt, 333) {
+                self.tag_map.insert(333, TagValue::Ascii(s));
+            }
+        }
         self.mode = DirMode::Main;
         self.jpeg_color_mode = 0;
         self.custom_tags.clear();
@@ -1087,21 +1155,30 @@ impl<R: Read + Seek> TiffDocument<R> {
                 "directory offset 0".to_string(),
             ));
         }
-        let dir = self.decoder.read_directory(IfdPointer(offset))?;
-        let next_offset = dir.next().map(|p| p.0);
-        let mut values: BTreeMap<u32, IfdValue> = BTreeMap::new();
-        {
-            let ifd = self.decoder.read_directory_tags(&dir);
+        let (next_offset, values) = {
+            let decoder = self.io.decoder_mut()?;
+            let dir = decoder.read_directory(IfdPointer(offset))?;
+            let next_offset = dir.next().map(|p| p.0);
+            let mut values: BTreeMap<u32, IfdValue> = BTreeMap::new();
+            let ifd = decoder.read_directory_tags(&dir);
             for item in ifd.tag_iter() {
                 if let Ok((tag, value)) = item {
                     values.insert(u32::from(tag.to_u16()), value);
                 }
             }
-        }
+            (next_offset, values)
+        };
         self.values = values;
         self.info = build_info(&self.values, offset, next_offset);
         self.geometry = self.info.geometry();
         self.tag_map = build_tag_map(&self.values, &self.info);
+        if self.values.contains_key(&333) {
+            let be = self.big_endian_file;
+            let bt = self.bigtiff_file;
+            if let Some(s) = read_raw_ifd_ascii(self.io.inner_mut(), offset, be, bt, 333) {
+                self.tag_map.insert(333, TagValue::Ascii(s));
+            }
+        }
         self.mode = DirMode::Custom { offset };
         self.decoder_matches = false;
         self.jpeg_color_mode = 0;
@@ -1118,8 +1195,9 @@ impl<R: Read + Seek> TiffDocument<R> {
         let mut offsets = Vec::new();
         let mut seen: HashSet<u64> = HashSet::new();
         let mut cur = self.first_offset;
+        let decoder = self.io.decoder_mut()?;
         while cur != 0 && seen.insert(cur) {
-            let dir = self.decoder.read_directory(IfdPointer(cur))?;
+            let dir = decoder.read_directory(IfdPointer(cur))?;
             offsets.push(cur);
             match dir.next() {
                 Some(p) => cur = p.0,
@@ -1537,6 +1615,541 @@ impl<R: Read + Seek> TiffDocument<R> {
     }
 }
 
+impl<R: Read + Write + Seek> TiffDocument<R> {
+    /// Open a document in sequential write mode (`"w"`, `"wb"`, `"wl"`, `"w8"`).
+    pub fn open_write(writer: R, mode: &str) -> CoreResult<Self> {
+        Self::open_write_with_options(writer, mode, OpenOptions::default())
+    }
+
+    /// Open a document in sequential write mode with custom options.
+    pub fn open_write_with_options(
+        mut writer: R,
+        mode: &str,
+        options: OpenOptions,
+    ) -> CoreResult<Self> {
+        let parsed = WriteOpenMode::parse(mode);
+        let write_state = TiffWriteState::new(&mut writer, parsed)?;
+        let mut doc = TiffDocument {
+            io: IoBackend::Write(writer),
+            write_state: Some(write_state),
+            options,
+            registry: FieldRegistry::standard(),
+            info: empty_info(0),
+            geometry: ImageGeometry::default(),
+            tag_map: IfdTagMap::new(),
+            values: BTreeMap::new(),
+            main_index: 0,
+            first_offset: 0,
+            main_offsets: None,
+            mode: DirMode::Main,
+            decoder_matches: false,
+            cumulated_alloc: 0,
+            scanline_cache: None,
+            big_endian_file: parsed.big_endian,
+            bigtiff_file: parsed.bigtiff,
+            jpeg_color_mode: 0,
+            custom_tags: HashSet::new(),
+        };
+        doc.sync_write_snapshot();
+        Ok(doc)
+    }
+
+    fn sync_write_snapshot(&mut self) {
+        let Some(state) = &self.write_state else {
+            return;
+        };
+        let (mut info, _geom, tag_map) = refresh_write_snapshot(&state.tags);
+        if state.striles_ready {
+            if info.is_tiled {
+                info.tile_offsets = state.strile_offsets.clone();
+                info.tile_byte_counts = state.strile_counts.clone();
+            } else {
+                info.strip_offsets = state.strile_offsets.clone();
+                info.strip_byte_counts = state.strile_counts.clone();
+            }
+        }
+        self.geometry = info.geometry();
+        self.info = info;
+        self.tag_map = tag_map;
+        self.main_index = state.dir_index;
+    }
+
+    fn require_write_state_mut(&mut self, module: &str) -> CoreResult<&mut TiffWriteState> {
+        self.write_state.as_mut().ok_or_else(|| {
+            TiffCoreError::InvalidArgument(format!("{module}: file not opened for writing"))
+        })
+    }
+
+    /// Set a field value in the current directory (`TIFFSetField`).
+    pub fn set_field(&mut self, tag: u32, value: TagValue) -> CoreResult<()> {
+        if tag == 65538 {
+            let mode = value.as_i64().unwrap_or(0) as i32;
+            self.set_jpeg_color_mode(mode);
+            return Ok(());
+        }
+        let state = self.require_write_state_mut("TIFFSetField")?;
+        match tag {
+            65537 => {
+                state.jpeg_quality = value.as_i64().unwrap_or(75) as i32;
+                return Ok(());
+            }
+            65548 => {
+                state.zip_quality = value.as_i64().unwrap_or(6) as i32;
+                return Ok(());
+            }
+            65540..=65547 | 65549..=65599 => {
+                // Pseudo codec option tags not written to the IFD.
+                return Ok(());
+            }
+            _ => {}
+        }
+        if !self.bigtiff_file {
+            let field_opt = self
+                .registry
+                .field_with_tag(tag)
+                .copied()
+                .or_else(|| crate::fields::field_with_tag(tag).copied());
+            if let Some(field) = field_opt {
+                if matches!(field.field_type, TiffDataType::Long8 | TiffDataType::Ifd8) {
+                    if let Some(vals) = value.as_u64_slice() {
+                        if vals.iter().any(|&v| v > u64::from(u32::MAX)) {
+                            return Err(TiffCoreError::InvalidArgument(format!(
+                                "tag {tag}: 64-bit value out of range for ClassicTIFF"
+                            )));
+                        }
+                    }
+                } else if field.field_type == TiffDataType::Slong8 {
+                    let bad = match &value {
+                        TagValue::I64(v) => *v < i64::from(i32::MIN) || *v > i64::from(i32::MAX),
+                        TagValue::U64Slice(xs) => xs
+                            .iter()
+                            .map(|&v| v as i64)
+                            .any(|v| v < i64::from(i32::MIN) || v > i64::from(i32::MAX)),
+                        _ => false,
+                    };
+                    if bad {
+                        return Err(TiffCoreError::InvalidArgument(format!(
+                            "tag {tag}: signed 64-bit value out of range for ClassicTIFF"
+                        )));
+                    }
+                }
+            }
+        }
+        let state = self.require_write_state_mut("TIFFSetField")?;
+        state.tags.insert(tag, value);
+        state.dirty = true;
+        self.sync_write_snapshot();
+        Ok(())
+    }
+
+    /// Remove a field from the current directory (`TIFFUnsetField`).
+    pub fn unset_field(&mut self, tag: u32) -> CoreResult<()> {
+        let state = self.require_write_state_mut("TIFFUnsetField")?;
+        state.tags.remove(&tag);
+        state.dirty = true;
+        self.sync_write_snapshot();
+        Ok(())
+    }
+
+    /// Set the active compression scheme (`TIFFSetCompressionScheme`).
+    pub fn set_compression_scheme(&mut self, scheme: u16) -> CoreResult<()> {
+        match scheme {
+            1 | 4 | 5 | 8 | 32773 | 32946 | 50000 => self.set_field(259, TagValue::U16(scheme)),
+            other => Err(TiffCoreError::UnsupportedCompression(other)),
+        }
+    }
+
+    /// Prepare strip/tile offset & byte-count arrays (`TIFFSetupStrips`).
+    pub fn setup_strips(&mut self) -> CoreResult<()> {
+        if !self.is_write_mode() {
+            return Err(TiffCoreError::InvalidArgument(
+                "TIFFSetupStrips: file not opened for writing".to_string(),
+            ));
+        }
+        let n = if self.info.is_tiled {
+            self.geometry.number_of_tiles() as usize
+        } else {
+            self.geometry.number_of_strips() as usize
+        }
+        .max(1);
+        let state = self.require_write_state_mut("TIFFSetupStrips")?;
+        if !state.striles_ready || state.strile_offsets.len() != n {
+            state.strile_offsets.resize(n, 0);
+            state.strile_counts.resize(n, 0);
+            state.striles_ready = true;
+        }
+        self.sync_write_snapshot();
+        Ok(())
+    }
+
+    /// Validate required geometry tags before writing pixels (`TIFFWriteCheck`).
+    pub fn write_check(&mut self, tiles: i32, module: &str) -> CoreResult<()> {
+        if !self.is_write_mode() {
+            return Err(TiffCoreError::InvalidArgument(format!(
+                "{module}: file not opened for writing"
+            )));
+        }
+        if self.info.width == 0 {
+            return Err(TiffCoreError::InvalidGeometry(
+                "Must set \"ImageWidth\" before writing data",
+            ));
+        }
+        if self.info.height == 0 {
+            return Err(TiffCoreError::InvalidGeometry(
+                "Must set \"ImageLength\" before writing data",
+            ));
+        }
+        if tiles != 0 && !self.info.is_tiled {
+            return Err(TiffCoreError::InvalidArgument(
+                "Must set \"TileWidth\" and \"TileLength\" before writing tiles".to_string(),
+            ));
+        }
+        if self.info.is_tiled && (self.info.tile_width == 0 || self.info.tile_length == 0) {
+            return Err(TiffCoreError::InvalidGeometry(
+                "TileWidth and TileLength must be non-zero",
+            ));
+        }
+        if tiles == 0 && self.info.is_tiled {
+            return Err(TiffCoreError::InvalidArgument(
+                "Can not write scanlines to a tiled image".to_string(),
+            ));
+        }
+        if self.info.samples_per_pixel == 0 {
+            return Err(TiffCoreError::InvalidGeometry("SamplesPerPixel is zero"));
+        }
+        self.setup_strips()
+    }
+
+    fn flush_pending_scanline_strip(&mut self) -> CoreResult<()> {
+        let Some(state) = self.write_state.as_ref() else {
+            return Ok(());
+        };
+        let Some(strip) = state.cur_strip_idx else {
+            return Ok(());
+        };
+        let rows_written = state.cur_strip_rows_written;
+        if rows_written == 0 {
+            let state_mut = self.write_state.as_mut().unwrap();
+            state_mut.cur_strip_idx = None;
+            state_mut.cur_strip_data.clear();
+            return Ok(());
+        }
+        let scanline = usize::try_from(self.geometry.scanline_size_64())
+            .map_err(|_| TiffCoreError::InvalidGeometry("scanline size overflow"))?;
+        let spp_chunk = if self.info.planar_config == 2 {
+            1
+        } else {
+            self.info.samples_per_pixel
+        };
+        let data_len = rows_written as usize * scanline;
+        let state_mut = self.write_state.as_mut().unwrap();
+        let plain = state_mut.cur_strip_data[..data_len.min(state_mut.cur_strip_data.len())].to_vec();
+        let big_endian = state_mut.mode.big_endian;
+        let zip_quality = state_mut.zip_quality;
+        state_mut.cur_strip_idx = None;
+        state_mut.cur_strip_data.clear();
+        state_mut.cur_strip_rows_written = 0;
+
+        let encoded = encode_chunk(
+            &plain,
+            self.info.width,
+            rows_written,
+            spp_chunk,
+            &self.info,
+            big_endian,
+            zip_quality,
+        )?;
+        self.commit_written_chunk(strip, &encoded)?;
+        Ok(())
+    }
+
+    fn commit_written_chunk(&mut self, index: u32, encoded: &[u8]) -> CoreResult<()> {
+        let IoBackend::Write(ref mut writer) = self.io else {
+            return Err(TiffCoreError::InvalidArgument(
+                "file not opened for writing".to_string(),
+            ));
+        };
+        let state = self.write_state.as_mut().unwrap();
+        let (off, cnt) = write_chunk_at(writer, state, encoded)?;
+        let idx = index as usize;
+        if state.strile_offsets.len() <= idx {
+            state.strile_offsets.resize(idx + 1, 0);
+            state.strile_counts.resize(idx + 1, 0);
+        }
+        state.strile_offsets[idx] = off;
+        state.strile_counts[idx] = cnt;
+        state.striles_ready = true;
+        state.dirty = true;
+        self.sync_write_snapshot();
+        Ok(())
+    }
+
+    /// Write one scanline (`TIFFWriteScanline`).
+    pub fn write_scanline(&mut self, data: &[u8], row: u32, sample: u16) -> CoreResult<()> {
+        self.write_check(0, "TIFFWriteScanline")?;
+        if row >= self.info.height {
+            return Err(TiffCoreError::CoordinatesOutOfRange(format!(
+                "{row}: Row out of range, max {}",
+                self.info.height.saturating_sub(1)
+            )));
+        }
+        if self.info.planar_config == 2 && sample >= self.info.samples_per_pixel {
+            return Err(TiffCoreError::CoordinatesOutOfRange(format!(
+                "{sample}: Sample out of range, max {}",
+                self.info.samples_per_pixel.saturating_sub(1)
+            )));
+        }
+        let eff_rps = self.info.effective_rows_per_strip();
+        if eff_rps == 0 {
+            return Err(TiffCoreError::InvalidArgument(
+                "Cannot compute strip: RowsPerStrip is zero".to_string(),
+            ));
+        }
+        let scanline = usize::try_from(self.geometry.scanline_size_64())
+            .map_err(|_| TiffCoreError::InvalidGeometry("scanline size overflow"))?;
+        if scanline == 0 {
+            return Err(TiffCoreError::InvalidArgument(
+                "Computed scanline size is zero".to_string(),
+            ));
+        }
+        if data.len() < scanline {
+            return Err(TiffCoreError::InsufficientBuffer {
+                needed: scanline,
+                provided: data.len(),
+            });
+        }
+        let strips_per_plane = self.strips_per_plane().max(1);
+        let in_plane = row / eff_rps;
+        let strip = if self.info.planar_config == 2 {
+            in_plane + u32::from(sample) * strips_per_plane
+        } else {
+            in_plane
+        };
+        let strip_rows = eff_rps.min(self.info.height.saturating_sub(in_plane * eff_rps));
+        let need_switch = self
+            .write_state
+            .as_ref()
+            .and_then(|s| s.cur_strip_idx)
+            .is_some_and(|cur| cur != strip);
+        if need_switch {
+            self.flush_pending_scanline_strip()?;
+        }
+        let state = self.write_state.as_mut().unwrap();
+        if state.cur_strip_idx != Some(strip) {
+            state.cur_strip_idx = Some(strip);
+            state.cur_strip_data = vec![0u8; strip_rows as usize * scanline];
+            state.cur_strip_rows_written = 0;
+        }
+        let within = (row - in_plane * eff_rps) as usize;
+        let start = within * scanline;
+        state.cur_strip_data[start..start + scanline].copy_from_slice(&data[..scanline]);
+        state.cur_strip_rows_written = state.cur_strip_rows_written.max(within as u32 + 1);
+        state.dirty = true;
+        Ok(())
+    }
+
+    /// Encode and write one full or partial strip (`TIFFWriteEncodedStrip`).
+    pub fn write_encoded_strip(&mut self, strip: u32, data: &[u8]) -> CoreResult<usize> {
+        self.write_check(0, "TIFFWriteEncodedStrip")?;
+        self.flush_pending_scanline_strip()?;
+        if strip >= self.geometry.number_of_strips() {
+            return Err(TiffCoreError::StripOutOfRange(strip));
+        }
+        let strip_rows = self.strip_rows_actual(strip)?;
+        let spp_chunk = if self.info.planar_config == 2 {
+            1
+        } else {
+            self.info.samples_per_pixel
+        };
+        let row_len = row_bytes(
+            self.info.width,
+            spp_chunk,
+            self.info.bits_per_sample_scalar(),
+        );
+        let chunk_h = if row_len > 0 && data.len() < strip_rows as usize * row_len {
+            ((data.len() / row_len) as u32).max(1)
+        } else {
+            strip_rows
+        };
+        let plain_len = (chunk_h as usize * row_len).min(data.len());
+        let state = self.write_state.as_ref().unwrap();
+        let encoded = encode_chunk(
+            &data[..plain_len],
+            self.info.width,
+            chunk_h,
+            spp_chunk,
+            &self.info,
+            state.mode.big_endian,
+            state.zip_quality,
+        )?;
+        self.commit_written_chunk(strip, &encoded)?;
+        Ok(plain_len)
+    }
+
+    /// Write pre-compressed bytes verbatim to `strip` (`TIFFWriteRawStrip`).
+    pub fn write_raw_strip(&mut self, strip: u32, data: &[u8]) -> CoreResult<usize> {
+        self.write_check(0, "TIFFWriteRawStrip")?;
+        self.flush_pending_scanline_strip()?;
+        if strip >= self.geometry.number_of_strips() {
+            return Err(TiffCoreError::StripOutOfRange(strip));
+        }
+        self.commit_written_chunk(strip, data)?;
+        Ok(data.len())
+    }
+
+    /// Encode and write one tile (`TIFFWriteEncodedTile`).
+    pub fn write_encoded_tile(&mut self, tile: u32, data: &[u8]) -> CoreResult<usize> {
+        self.write_check(1, "TIFFWriteEncodedTile")?;
+        if tile >= self.geometry.number_of_tiles() {
+            return Err(TiffCoreError::TileOutOfRange(tile));
+        }
+        let tile_bytes = usize::try_from(self.geometry.tile_size_64())
+            .map_err(|_| TiffCoreError::InvalidGeometry("tile size overflow"))?;
+        let spp_chunk = if self.info.planar_config == 2 {
+            1
+        } else {
+            self.info.samples_per_pixel
+        };
+        let plain = if data.len() >= tile_bytes {
+            data[..tile_bytes].to_vec()
+        } else {
+            let mut padded = vec![0u8; tile_bytes];
+            padded[..data.len()].copy_from_slice(data);
+            padded
+        };
+        let state = self.write_state.as_ref().unwrap();
+        let encoded = encode_chunk(
+            &plain,
+            self.info.tile_width,
+            self.info.tile_length,
+            spp_chunk,
+            &self.info,
+            state.mode.big_endian,
+            state.zip_quality,
+        )?;
+        self.commit_written_chunk(tile, &encoded)?;
+        Ok(tile_bytes)
+    }
+
+    /// Write pre-compressed bytes verbatim to `tile` (`TIFFWriteRawTile`).
+    pub fn write_raw_tile(&mut self, tile: u32, data: &[u8]) -> CoreResult<usize> {
+        self.write_check(1, "TIFFWriteRawTile")?;
+        if tile >= self.geometry.number_of_tiles() {
+            return Err(TiffCoreError::TileOutOfRange(tile));
+        }
+        self.commit_written_chunk(tile, data)?;
+        Ok(data.len())
+    }
+
+    /// Encode and write the tile covering `(x, y, z, sample)` (`TIFFWriteTile`).
+    pub fn write_tile(
+        &mut self,
+        data: &[u8],
+        x: u32,
+        y: u32,
+        z: u32,
+        sample: u16,
+    ) -> CoreResult<usize> {
+        self.write_check(1, "TIFFWriteTile")?;
+        if !self.geometry.check_tile(x, y, z, sample) {
+            return Err(TiffCoreError::CoordinatesOutOfRange(format!(
+                "tile coordinates ({x}, {y}, {z}, sample {sample}) out of range"
+            )));
+        }
+        let tile = self.geometry.compute_tile(x, y, z, sample);
+        self.write_encoded_tile(tile, data)
+    }
+
+    /// Flush buffered scanline data to disk (`TIFFFlushData`).
+    pub fn flush_data(&mut self) -> CoreResult<()> {
+        if !self.is_write_mode() {
+            return Ok(());
+        }
+        self.flush_pending_scanline_strip()
+    }
+
+    /// Flush buffered data and underlying stream (`TIFFFlush`).
+    pub fn flush(&mut self) -> CoreResult<()> {
+        if !self.is_write_mode() {
+            return Ok(());
+        }
+        if self.write_state.as_ref().is_some_and(|s| s.dirty) {
+            self.rewrite_directory()?;
+        } else {
+            self.flush_data()?;
+        }
+        self.io.inner_mut().flush()?;
+        Ok(())
+    }
+
+    /// Write or rewrite the current directory without advancing (`TIFFRewriteDirectory`).
+    pub fn rewrite_directory(&mut self) -> CoreResult<()> {
+        self.flush_data()?;
+        if self.info.width > 0 && self.info.height > 0 {
+            let _ = self.setup_strips();
+        }
+        let info = self.info.clone();
+        let geometry = self.geometry.clone();
+        let registry = self.registry.clone();
+        let IoBackend::Write(ref mut writer) = self.io else {
+            return Err(TiffCoreError::InvalidArgument(
+                "TIFFRewriteDirectory: file not opened for writing".to_string(),
+            ));
+        };
+        let state = self.write_state.as_mut().unwrap();
+        write_ifd(writer, state, &registry, &info, &geometry, false)?;
+        self.sync_write_snapshot();
+        Ok(())
+    }
+
+    /// Serialize the current directory IFD and advance to a new empty directory
+    /// (`TIFFWriteDirectory`).
+    pub fn write_directory(&mut self) -> CoreResult<()> {
+        if self
+            .write_state
+            .as_ref()
+            .is_some_and(|s| s.flushed_link_pos.is_some() && !s.dirty)
+        {
+            let state = self.write_state.as_mut().unwrap();
+            state.dir_index = state.dir_index.saturating_add(1);
+            state.reset_for_next_dir();
+            self.sync_write_snapshot();
+            return Ok(());
+        }
+        self.flush_data()?;
+        if self.info.width > 0 && self.info.height > 0 {
+            let _ = self.setup_strips();
+        }
+        let info = self.info.clone();
+        let geometry = self.geometry.clone();
+        let registry = self.registry.clone();
+        let IoBackend::Write(ref mut writer) = self.io else {
+            return Err(TiffCoreError::InvalidArgument(
+                "TIFFWriteDirectory: file not opened for writing".to_string(),
+            ));
+        };
+        let state = self.write_state.as_mut().unwrap();
+        write_ifd(writer, state, &registry, &info, &geometry, true)?;
+        self.sync_write_snapshot();
+        Ok(())
+    }
+
+    /// Finish writing before closing: writes pending directory IFD if dirty
+    /// and flushes the underlying stream (`TIFFClose`).
+    pub fn finish_write(&mut self) -> CoreResult<()> {
+        if !self.is_write_mode() {
+            return Ok(());
+        }
+        let dirty = self.write_state.as_ref().is_some_and(|s| s.dirty);
+        if dirty {
+            self.write_directory()?;
+        } else {
+            self.io.inner_mut().flush()?;
+        }
+        Ok(())
+    }
+}
+
 /// How a decoded chunk will be consumed by the RGBA layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ChunkMode {
@@ -1586,14 +2199,14 @@ fn peek_bigtiff<R: Read + Seek>(reader: &mut R) -> bool {
     ok && (hdr == [0x49, 0x49, 0x2B, 0x00] || hdr == [0x4D, 0x4D, 0x00, 0x2B])
 }
 
-fn reverse_bits_bytes(data: &mut [u8]) {
+pub(crate) fn reverse_bits_bytes(data: &mut [u8]) {
     for b in data.iter_mut() {
         *b = b.reverse_bits();
     }
 }
 
 /// Swap multi-byte samples from file order to host order in place.
-fn swap_to_host(data: &mut [u8], bps: u16, big_endian_file: bool) {
+pub(crate) fn swap_to_host(data: &mut [u8], bps: u16, big_endian_file: bool) {
     let native_be = cfg!(target_endian = "big");
     if big_endian_file == native_be {
         return;
@@ -1768,7 +2381,7 @@ fn postprocess_encoded(
     }
 }
 
-fn max1(v: u16) -> u16 {
+pub(crate) fn max1(v: u16) -> u16 {
     v.max(1)
 }
 
@@ -2238,6 +2851,168 @@ fn build_info(
     info
 }
 
+fn read_raw_ifd_ascii<R: Read + Seek>(
+    reader: &mut R,
+    ifd_offset: u64,
+    be: bool,
+    bigtiff: bool,
+    target_tag: u32,
+) -> Option<String> {
+    if ifd_offset == 0 {
+        return None;
+    }
+    reader.seek(SeekFrom::Start(ifd_offset)).ok()?;
+    let read_u16 = |r: &mut R| -> Option<u16> {
+        let mut b = [0u8; 2];
+        r.read_exact(&mut b).ok()?;
+        Some(if be { u16::from_be_bytes(b) } else { u16::from_le_bytes(b) })
+    };
+    let read_u32 = |r: &mut R| -> Option<u32> {
+        let mut b = [0u8; 4];
+        r.read_exact(&mut b).ok()?;
+        Some(if be { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) })
+    };
+    let read_u64 = |r: &mut R| -> Option<u64> {
+        let mut b = [0u8; 8];
+        r.read_exact(&mut b).ok()?;
+        Some(if be { u64::from_be_bytes(b) } else { u64::from_le_bytes(b) })
+    };
+    let n = if bigtiff {
+        read_u64(reader)?
+    } else {
+        u64::from(read_u16(reader)?)
+    };
+    for _ in 0..n {
+        let tag = u32::from(read_u16(reader)?);
+        let ty = read_u16(reader)?;
+        let cnt = if bigtiff {
+            read_u64(reader)?
+        } else {
+            u64::from(read_u32(reader)?)
+        };
+        let mut val_bytes = [0u8; 8];
+        let cap = if bigtiff { 8usize } else { 4usize };
+        reader.read_exact(&mut val_bytes[..cap]).ok()?;
+        if tag == target_tag && ty == 2 {
+            let count = usize::try_from(cnt).ok()?;
+            let mut raw = if count <= cap {
+                val_bytes[..count].to_vec()
+            } else {
+                let off = if bigtiff {
+                    if be {
+                        u64::from_be_bytes(val_bytes)
+                    } else {
+                        u64::from_le_bytes(val_bytes)
+                    }
+                } else {
+                    let b4: [u8; 4] = val_bytes[..4].try_into().ok()?;
+                    u64::from(if be {
+                        u32::from_be_bytes(b4)
+                    } else {
+                        u32::from_le_bytes(b4)
+                    })
+                };
+                reader.seek(SeekFrom::Start(off)).ok()?;
+                let mut buf = vec![0u8; count];
+                reader.read_exact(&mut buf).ok()?;
+                buf
+            };
+            if raw.last() == Some(&0) {
+                raw.pop();
+            }
+            return Some(String::from_utf8_lossy(&raw).into_owned());
+        }
+    }
+    None
+}
+
+pub(crate) fn build_info_from_tags(tags: &BTreeMap<u32, TagValue>) -> DirectoryInfo {
+    let u16_one = |tag: u32| -> Option<u16> { tags.get(&tag).and_then(TagValue::as_u16) };
+    let u32_one = |tag: u32| -> Option<u32> { tags.get(&tag).and_then(TagValue::as_u32) };
+    let u16_vec = |tag: u32| -> Option<Vec<u16>> {
+        tags.get(&tag).and_then(|v| match v {
+            TagValue::U16(x) => Some(vec![*x]),
+            TagValue::U16Pair(a, b) => Some(vec![*a, *b]),
+            TagValue::U16Slice(xs) => Some(xs.clone()),
+            TagValue::ThreeU16(a, b, c) => {
+                let mut out = Vec::with_capacity(a.len() + b.len() + c.len());
+                out.extend_from_slice(a);
+                out.extend_from_slice(b);
+                out.extend_from_slice(c);
+                Some(out)
+            }
+            _ => None,
+        })
+    };
+    let u64_vec = |tag: u32| -> Option<Vec<u64>> { tags.get(&tag).and_then(TagValue::as_u64_slice) };
+    let f32_vec = |tag: u32| -> Option<Vec<f32>> {
+        tags.get(&tag).and_then(|v| match v {
+            TagValue::F32(x) => Some(vec![*x]),
+            TagValue::F32Pair(a, b) => Some(vec![*a, *b]),
+            TagValue::F32Six(xs) => Some(xs.to_vec()),
+            TagValue::F32Slice(xs) => Some(xs.clone()),
+            _ => None,
+        })
+    };
+    let mut info = empty_info(0);
+    info.present_tags = tags.keys().copied().collect();
+    info.width = u32_one(T_IMAGEWIDTH).unwrap_or(0);
+    info.height = u32_one(T_IMAGELENGTH).unwrap_or(0);
+    info.subfile_type = u32_one(T_SUBFILETYPE).unwrap_or(0);
+    info.threshholding = u16_one(T_THRESHHOLDING).unwrap_or(1);
+    if let Some(v) = u16_vec(T_BITSPERSAMPLE) {
+        if !v.is_empty() {
+            info.bits_per_sample = v;
+        }
+    }
+    info.samples_per_pixel = u16_one(T_SAMPLESPERPIXEL).unwrap_or(1);
+    info.extra_samples = u16_vec(T_EXTRASAMPLES).unwrap_or_default();
+    info.photometric = u16_one(T_PHOTOMETRIC);
+    info.planar_config = u16_one(T_PLANARCONFIG).unwrap_or(1);
+    info.compression = u16_one(T_COMPRESSION).unwrap_or(1);
+    info.rows_per_strip = u32_one(T_ROWSPERSTRIP).unwrap_or(u32::MAX);
+    info.tile_width = u32_one(T_TILEWIDTH).unwrap_or(0);
+    info.tile_length = u32_one(T_TILELENGTH).unwrap_or(0);
+    info.tile_depth = u32_one(32998).unwrap_or(1);
+    info.image_depth = u32_one(32997).unwrap_or(1);
+    info.predictor = u16_one(T_PREDICTOR);
+    info.fill_order = u16_one(T_FILLORDER).unwrap_or(1);
+    info.orientation = u16_one(T_ORIENTATION).unwrap_or(1);
+    if let Some(v) = u16_vec(T_SAMPLEFORMAT) {
+        if !v.is_empty() {
+            info.sample_format = v;
+        }
+    }
+    info.min_sample_value = u16_one(T_MINIMUMVALUE).unwrap_or(0);
+    info.resolution_unit = u16_one(296).unwrap_or(2);
+    if let Some(v) = u16_vec(T_YCBCRSUBSAMPLING) {
+        if v.len() >= 2 {
+            info.ycbcr_subsampling = [v[0], v[1]];
+        }
+    }
+    info.ycbcr_positioning = u16_one(T_YCBCRPOSITIONING).unwrap_or(1);
+    info.colormap = u16_vec(T_COLORMAP).unwrap_or_default();
+    if let Some(xs) = f32_vec(T_WHITEPOINT) {
+        if xs.len() >= 2 {
+            info.white_point = Some([xs[0], xs[1]]);
+        }
+    }
+    if let Some(xs) = f32_vec(T_REFERENCEBLACKWHITE) {
+        if xs.len() >= 6 {
+            info.reference_black_white = Some([xs[0], xs[1], xs[2], xs[3], xs[4], xs[5]]);
+        }
+    }
+    info.strip_offsets = u64_vec(T_STRIPOFFSETS).unwrap_or_default();
+    info.strip_byte_counts = u64_vec(T_STRIPBYTECOUNTS).unwrap_or_default();
+    info.tile_offsets = u64_vec(T_TILEOFFSETS).unwrap_or_default();
+    info.tile_byte_counts = u64_vec(T_TILEBYTECOUNTS).unwrap_or_default();
+    info.is_tiled = info.tile_width > 0
+        || info.tile_length > 0
+        || !info.tile_offsets.is_empty()
+        || !info.tile_byte_counts.is_empty();
+    info
+}
+
 /// Mirror libtiff's `EstimateStripByteCounts`/`EstimateTileByteCounts`
 /// for files whose byte-count tag holds a single total while the offset
 /// tag lists every strile: per-strile counts come from offset deltas and
@@ -2503,6 +3278,21 @@ fn tag_value_from_list(items: &[IfdValue]) -> TagValue {
             TagValue::U64(xs[0])
         } else {
             TagValue::U64Slice(xs)
+        };
+    }
+    let all_signed_big = items.iter().all(|v| matches!(v, IfdValue::SignedBig(_)));
+    if all_signed_big {
+        let xs: Vec<i64> = items
+            .iter()
+            .filter_map(|v| match v {
+                IfdValue::SignedBig(x) => Some(*x),
+                _ => None,
+            })
+            .collect();
+        return if xs.len() == 1 {
+            TagValue::I64(xs[0])
+        } else {
+            TagValue::U64Slice(xs.into_iter().map(|x| x as u64).collect())
         };
     }
     let all_signed_short = items.iter().all(|v| matches!(v, IfdValue::SignedShort(_)));

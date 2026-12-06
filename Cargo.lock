@@ -206,9 +206,11 @@ name = "tiff-core"
 version = "0.1.0"
 dependencies = [
  "fax",
+ "flate2",
  "half",
  "tiff",
  "weezl",
+ "zstd",
 ]
 
 [[package]]

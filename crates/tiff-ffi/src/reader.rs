@@ -17,7 +17,7 @@
 
 use std::ffi::{c_int, c_void};
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::unix::io::{AsRawFd, FromRawFd};
 
 pub(crate) type ReadWriteProc =
@@ -101,6 +101,28 @@ impl Seek for FileReader {
     }
 }
 
+impl Write for FileReader {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        match self.file.as_mut() {
+            Some(f) => f.write(buf),
+            None => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "writer closed",
+            )),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self.file.as_mut() {
+            Some(f) => f.flush(),
+            None => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "writer closed",
+            )),
+        }
+    }
+}
+
 /// A client reader over C callbacks. All supplied procs are stored
 /// (mirrored in the handle for the `TIFFGet*Proc` accessors);
 /// write/map/unmap are accepted but not needed by the read path.
@@ -153,6 +175,14 @@ impl ClientReader {
             None
         } else {
             Some(unsafe { std::mem::transmute::<usize, ReadWriteProc>(self.read_proc) })
+        }
+    }
+
+    fn write_fn(&self) -> Option<ReadWriteProc> {
+        if self.write_proc == 0 {
+            None
+        } else {
+            Some(unsafe { std::mem::transmute::<usize, ReadWriteProc>(self.write_proc) })
         }
     }
 
@@ -269,6 +299,37 @@ impl Seek for ClientReader {
     }
 }
 
+impl Write for ClientReader {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        let write_fn = self.write_fn().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "no write proc")
+        })?;
+        let n = unsafe {
+            (write_fn)(
+                self.handle as *mut c_void,
+                buf.as_ptr() as *mut c_void,
+                buf.len() as i64,
+            )
+        };
+        if n < 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::WriteZero,
+                "client write proc returned an error",
+            ));
+        }
+        let done = (n as usize).min(buf.len());
+        self.pos = self.pos.saturating_add(done as u64);
+        Ok(done)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 /// The reader stored inside a `TiffDocument`.
 pub(crate) enum ReaderKind {
     File(FileReader),
@@ -298,6 +359,22 @@ impl Seek for ReaderKind {
         match self {
             ReaderKind::File(f) => f.seek(pos),
             ReaderKind::Client(c) => c.seek(pos),
+        }
+    }
+}
+
+impl Write for ReaderKind {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        match self {
+            ReaderKind::File(f) => f.write(buf),
+            ReaderKind::Client(c) => c.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            ReaderKind::File(f) => f.flush(),
+            ReaderKind::Client(c) => c.flush(),
         }
     }
 }

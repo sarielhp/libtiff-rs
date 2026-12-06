@@ -8,3 +8,5 @@ tiff = { path = "../../upstream/image-tiff", features = ["deflate", "fax", "jpeg
 fax34 = { package = "fax", version = "0.2" }
 weezl = "0.1"
 half = "2.4"
+flate2 = "1.0"
+zstd = "0.13"

@@ -1,0 +1,96 @@
+{
+  "symbol_map": "matched: 204\nmissing: 0\nextra: 0\nversion mismatch: 0\nOK: libtiff.map matches the exported FUNC symbols of libtiff.so.6",
+  "upstream_c": [
+    {
+      "name": "ascii_tag",
+      "ok": true,
+      "code": 0
+    },
+    {
+      "name": "short_tag",
+      "ok": true,
+      "code": 0
+    },
+    {
+      "name": "long_tag",
+      "ok": true,
+      "code": 0
+    },
+    {
+      "name": "strip_rw",
+      "ok": true,
+      "code": 0
+    },
+    {
+      "name": "transferfunc",
+      "ok": true,
+      "code": 0
+    }
+  ],
+  "c_oracle": {
+    "ok": true,
+    "hashes": [
+      "strip_none_le=e9b275ee",
+      "strip_lzw_be=c9a9d22a",
+      "strip_deflate_w8=7f3f9e58",
+      "strip_packbits=9b167c3b",
+      "strip_zstd=da9ac2eb",
+      "tiled_multipage=ca1ba464",
+      "client_mem=811c9d19",
+      "fd_open=811c9d19"
+    ]
+  },
+  "pillow": {
+    "ok": true,
+    "count": 7,
+    "mismatches": [
+
+    ]
+  },
+  "imagemagick": {
+    "ok": true,
+    "cases": [
+      {
+        "name": "none",
+        "ok": true
+      },
+      {
+        "name": "lzw",
+        "ok": true
+      },
+      {
+        "name": "zip",
+        "ok": true
+      },
+      {
+        "name": "tiled_lzw",
+        "ok": true
+      },
+      {
+        "name": "g4_bw",
+        "ok": true
+      }
+    ]
+  },
+  "poppler": {
+    "ok": true,
+    "cases": [
+      {
+        "compression": "default",
+        "ok": true
+      },
+      {
+        "compression": "lzw",
+        "ok": true
+      },
+      {
+        "compression": "deflate",
+        "ok": true
+      },
+      {
+        "compression": "packbits",
+        "ok": true
+      }
+    ]
+  }
+}

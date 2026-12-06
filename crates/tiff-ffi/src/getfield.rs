@@ -692,17 +692,411 @@ pub extern "C" fn tiff_ffi_set_jpeg_color_mode(tif: *mut TiffHandle, value: c_in
     })
 }
 
-/// Rust helper called by the C trampoline for every other
-/// TIFFSetField: this is a read-only library, so report through the
-/// error handler and fail cleanly.
+// Set-field argument shapes shared with crates/trampoline.c.
+const SET_UNKNOWN: i32 = 0;
+const SET_U8: i32 = 1;
+const SET_I8: i32 = 2;
+const SET_U16: i32 = 3;
+const SET_I16: i32 = 4;
+const SET_U32: i32 = 5;
+const SET_I32: i32 = 6;
+const SET_U64: i32 = 7;
+const SET_I64: i32 = 8;
+const SET_F32: i32 = 9;
+const SET_F64: i32 = 10;
+const SET_ASCII: i32 = 11;
+const SET_U16_PAIR: i32 = 12;
+const SET_COLORMAP: i32 = 13;
+const SET_TRANSFERFUNC: i32 = 14;
+const SET_C0_PTR: i32 = 15;
+const SET_C16_PTR: i32 = 16;
+const SET_C32_PTR: i32 = 17;
+
+#[repr(C)]
+pub struct SetFieldMeta {
+    pub kind: i32,
+    pub elem_type: i32,
+    pub fixed_count: u32,
+}
+
+#[repr(C)]
+pub struct SetFieldInput {
+    pub uval: u64,
+    pub ival: i64,
+    pub fval: f64,
+    pub count: u32,
+    pub ptr1: *const c_void,
+    pub ptr2: *const c_void,
+    pub ptr3: *const c_void,
+}
+
+fn c_set_elem_type(field: &FieldInfo) -> TiffDataType {
+    use TiffDataType as D;
+    use TiffSetGetFieldType as S;
+    match field.setget {
+        S::C0Ascii | S::C16Ascii | S::C32Ascii | S::Ascii => D::Ascii,
+        S::C0Uint8 | S::C16Uint8 | S::C32Uint8 | S::Uint8 => D::Byte,
+        S::C0Sint8 | S::C16Sint8 | S::C32Sint8 | S::Sint8 => D::Sbyte,
+        S::C0Uint16 | S::C16Uint16 | S::C32Uint16 | S::Uint16 => D::Short,
+        S::C0Sint16 | S::C16Sint16 | S::C32Sint16 | S::Sint16 => D::Sshort,
+        S::C0Uint32 | S::C16Uint32 | S::C32Uint32 | S::Uint32 => D::Long,
+        S::C0Sint32 | S::C16Sint32 | S::C32Sint32 | S::Sint32 | S::Int => D::Slong,
+        S::C0Uint64 | S::C16Uint64 | S::C32Uint64 | S::Uint64 => D::Long8,
+        S::C0Sint64 | S::C16Sint64 | S::C32Sint64 | S::Sint64 => D::Slong8,
+        S::C0Ifd8 | S::C16Ifd8 | S::C32Ifd8 | S::Ifd8 => D::Ifd8,
+        S::C0Float | S::C16Float | S::C32Float | S::Float => D::Float,
+        S::C0Double | S::C16Double | S::C32Double | S::Double => D::Double,
+        _ => match field.field_type {
+            D::Rational => D::Float,
+            D::Srational => D::Double,
+            other => other,
+        },
+    }
+}
+
+/// Inspect `TIFFVSetField` argument layout for `tag` on `tif`.
 #[no_mangle]
-pub extern "C" fn tiff_ffi_set_field_stub(tif: *mut TiffHandle, tag: u32) -> c_int {
+pub extern "C" fn tiff_ffi_set_field_meta(
+    tif: *mut TiffHandle,
+    tag: u32,
+    out: *mut SetFieldMeta,
+) {
+    let _ = guard((), || {
+        if out.is_null() {
+            return;
+        }
+        unsafe {
+            *out = SetFieldMeta {
+                kind: SET_UNKNOWN,
+                elem_type: 0,
+                fixed_count: 0,
+            };
+        }
+        if tif.is_null() {
+            return;
+        }
+        let handle = unsafe { &*tif };
+
+        // Pseudo-tags (JPEGQUALITY, JPEGCOLORMODE, ZIPQUALITY, etc.).
+        if (65537..=65599).contains(&tag) {
+            unsafe { (*out).kind = SET_I32 };
+            return;
+        }
+
+        let meta = match tag {
+            // ColorMap: three planes of (1 << BitsPerSample).
+            320 => {
+                let n = 1u32 << handle.doc.info().bits_per_sample_scalar().min(16);
+                SetFieldMeta {
+                    kind: SET_COLORMAP,
+                    elem_type: 3,
+                    fixed_count: n,
+                }
+            }
+            // TransferFunction: 1 or 3 planes of (1 << BitsPerSample).
+            301 => {
+                let n = 1u32 << handle.doc.info().bits_per_sample_scalar().min(16);
+                let planes = if handle.doc.info().color_channels() > 1 {
+                    3
+                } else {
+                    1
+                };
+                SetFieldMeta {
+                    kind: SET_TRANSFERFUNC,
+                    elem_type: planes,
+                    fixed_count: n,
+                }
+            }
+            // Two-scalar uint16 pairs.
+            297 | 321 | 336 | 530 => SetFieldMeta {
+                kind: SET_U16_PAIR,
+                elem_type: 0,
+                fixed_count: 2,
+            },
+            // SMin/SMaxSampleValue take a scalar double.
+            340 | 341 => SetFieldMeta {
+                kind: SET_F64,
+                elem_type: 0,
+                fixed_count: 1,
+            },
+            _ => {
+                let Some(field) = lookup_field(handle, tag) else {
+                    return;
+                };
+                use TiffSetGetFieldType as S;
+                let elem = c_set_elem_type(&field);
+                if field.pass_count {
+                    let c32 = field.write_count == -3
+                        || matches!(
+                            field.setget,
+                            S::C32Ascii
+                                | S::C32Uint8
+                                | S::C32Sint8
+                                | S::C32Uint16
+                                | S::C32Sint16
+                                | S::C32Uint32
+                                | S::C32Sint32
+                                | S::C32Uint64
+                                | S::C32Sint64
+                                | S::C32Float
+                                | S::C32Double
+                                | S::C32Ifd8
+                        );
+                    SetFieldMeta {
+                        kind: if c32 { SET_C32_PTR } else { SET_C16_PTR },
+                        elem_type: elem.to_u16() as i32,
+                        fixed_count: 0,
+                    }
+                } else if field.field_type == TiffDataType::Ascii
+                    || matches!(field.setget, S::Ascii | S::C0Ascii)
+                {
+                    SetFieldMeta {
+                        kind: SET_ASCII,
+                        elem_type: TiffDataType::Ascii.to_u16() as i32,
+                        fixed_count: 1,
+                    }
+                } else if matches!(field.setget, S::Uint16Pair) {
+                    SetFieldMeta {
+                        kind: SET_U16_PAIR,
+                        elem_type: 0,
+                        fixed_count: 2,
+                    }
+                } else if matches!(
+                    field.setget,
+                    S::C0Uint8
+                        | S::C0Sint8
+                        | S::C0Uint16
+                        | S::C0Sint16
+                        | S::C0Uint32
+                        | S::C0Sint32
+                        | S::C0Uint64
+                        | S::C0Sint64
+                        | S::C0Float
+                        | S::C0Double
+                        | S::C0Ifd8
+                ) || field.write_count > 1
+                {
+                    SetFieldMeta {
+                        kind: SET_C0_PTR,
+                        elem_type: elem.to_u16() as i32,
+                        fixed_count: field.write_count.max(1) as u32,
+                    }
+                } else {
+                    let kind = match field.setget {
+                        S::Uint8 => SET_U8,
+                        S::Sint8 => SET_I8,
+                        S::Uint16 => SET_U16,
+                        S::Sint16 => SET_I16,
+                        S::Uint32 => SET_U32,
+                        S::Sint32 | S::Int => SET_I32,
+                        S::Uint64 | S::Ifd8 => SET_U64,
+                        S::Sint64 => SET_I64,
+                        S::Float => SET_F32,
+                        S::Double => SET_F64,
+                        _ => match field.field_type {
+                            TiffDataType::Byte | TiffDataType::Undefined => SET_U8,
+                            TiffDataType::Sbyte => SET_I8,
+                            TiffDataType::Short => SET_U16,
+                            TiffDataType::Sshort => SET_I16,
+                            TiffDataType::Long | TiffDataType::Ifd => SET_U32,
+                            TiffDataType::Slong => SET_I32,
+                            TiffDataType::Long8 | TiffDataType::Ifd8 => SET_U64,
+                            TiffDataType::Slong8 => SET_I64,
+                            TiffDataType::Float | TiffDataType::Rational => SET_F32,
+                            TiffDataType::Double | TiffDataType::Srational => SET_F64,
+                            _ => SET_U32,
+                        },
+                    };
+                    SetFieldMeta {
+                        kind,
+                        elem_type: elem.to_u16() as i32,
+                        fixed_count: 1,
+                    }
+                }
+            }
+        };
+        unsafe { *out = meta };
+    });
+}
+
+fn slice_from_raw_opt<'a, T>(ptr: *const c_void, count: usize) -> &'a [T] {
+    if ptr.is_null() || count == 0 {
+        &[]
+    } else {
+        // SAFETY: C caller guarantees valid pointer to `count` elements of `T`.
+        unsafe { std::slice::from_raw_parts(ptr as *const T, count) }
+    }
+}
+
+fn build_tag_value_from_input(
+    tag: u32,
+    meta: &SetFieldMeta,
+    input: &SetFieldInput,
+) -> Option<TagValue> {
+    match meta.kind {
+        SET_U8 => Some(TagValue::U16(input.uval as u8 as u16)),
+        SET_I8 => Some(TagValue::I16(input.ival as i8 as i16)),
+        SET_U16 => Some(TagValue::U16(input.uval as u16)),
+        SET_I16 => Some(TagValue::I16(input.ival as i16)),
+        SET_U32 => Some(TagValue::U32(input.uval as u32)),
+        SET_I32 => Some(TagValue::I32(input.ival as i32)),
+        SET_U64 => Some(TagValue::U64(input.uval)),
+        SET_I64 => Some(TagValue::I64(input.ival)),
+        SET_F32 => Some(TagValue::F32(input.fval as f32)),
+        SET_F64 => Some(TagValue::F64(input.fval)),
+        SET_ASCII => {
+            if input.ptr1.is_null() {
+                None
+            } else {
+                let s = unsafe { std::ffi::CStr::from_ptr(input.ptr1 as *const std::ffi::c_char) };
+                Some(TagValue::Ascii(s.to_string_lossy().into_owned()))
+            }
+        }
+        SET_U16_PAIR => Some(TagValue::U16Pair(input.uval as u16, input.ival as u16)),
+        SET_COLORMAP => {
+            if input.ptr1.is_null() || input.ptr2.is_null() || input.ptr3.is_null() {
+                return None;
+            }
+            let n = meta.fixed_count as usize;
+            let p0 = slice_from_raw_opt::<u16>(input.ptr1, n).to_vec();
+            let p1 = slice_from_raw_opt::<u16>(input.ptr2, n).to_vec();
+            let p2 = slice_from_raw_opt::<u16>(input.ptr3, n).to_vec();
+            Some(TagValue::ThreeU16(p0, p1, p2))
+        }
+        SET_TRANSFERFUNC => {
+            if input.ptr1.is_null() {
+                return None;
+            }
+            let n = meta.fixed_count as usize;
+            let p0 = slice_from_raw_opt::<u16>(input.ptr1, n).to_vec();
+            let (p1, p2) = if meta.elem_type > 1 {
+                if input.ptr2.is_null() || input.ptr3.is_null() {
+                    return None;
+                }
+                (
+                    slice_from_raw_opt::<u16>(input.ptr2, n).to_vec(),
+                    slice_from_raw_opt::<u16>(input.ptr3, n).to_vec(),
+                )
+            } else {
+                (Vec::new(), Vec::new())
+            };
+            Some(TagValue::ThreeU16(p0, p1, p2))
+        }
+        SET_C0_PTR | SET_C16_PTR | SET_C32_PTR => {
+            let n = input.count as usize;
+            if n > 0 && input.ptr1.is_null() {
+                return None;
+            }
+            let elem = TiffDataType::from_u16(meta.elem_type as u16).unwrap_or(TiffDataType::Byte);
+            use TiffDataType as D;
+            match elem {
+                D::Ascii => {
+                    if input.ptr1.is_null() {
+                        None
+                    } else if n > 0 {
+                        let mut bytes = slice_from_raw_opt::<u8>(input.ptr1, n).to_vec();
+                        if bytes.last() == Some(&0) {
+                            bytes.pop();
+                        }
+                        Some(TagValue::Ascii(String::from_utf8_lossy(&bytes).into_owned()))
+                    } else {
+                        let s = unsafe {
+                            std::ffi::CStr::from_ptr(input.ptr1 as *const std::ffi::c_char)
+                        };
+                        Some(TagValue::Ascii(s.to_string_lossy().into_owned()))
+                    }
+                }
+                D::Byte | D::Sbyte | D::Undefined => {
+                    Some(TagValue::U8Slice(slice_from_raw_opt::<u8>(input.ptr1, n).to_vec()))
+                }
+                D::Short => {
+                    Some(TagValue::U16Slice(slice_from_raw_opt::<u16>(input.ptr1, n).to_vec()))
+                }
+                D::Sshort => Some(TagValue::U16Slice(
+                    slice_from_raw_opt::<i16>(input.ptr1, n)
+                        .iter()
+                        .map(|&x| x as u16)
+                        .collect(),
+                )),
+                D::Long | D::Ifd => {
+                    Some(TagValue::U32Slice(slice_from_raw_opt::<u32>(input.ptr1, n).to_vec()))
+                }
+                D::Slong => Some(TagValue::U32Slice(
+                    slice_from_raw_opt::<i32>(input.ptr1, n)
+                        .iter()
+                        .map(|&x| x as u32)
+                        .collect(),
+                )),
+                D::Long8 | D::Ifd8 => {
+                    Some(TagValue::U64Slice(slice_from_raw_opt::<u64>(input.ptr1, n).to_vec()))
+                }
+                D::Slong8 => Some(TagValue::U64Slice(
+                    slice_from_raw_opt::<i64>(input.ptr1, n)
+                        .iter()
+                        .map(|&x| x as u64)
+                        .collect(),
+                )),
+                D::Float | D::Rational => {
+                    let xs = slice_from_raw_opt::<f32>(input.ptr1, n).to_vec();
+                    if tag == 318 && xs.len() >= 2 {
+                        Some(TagValue::F32Pair(xs[0], xs[1]))
+                    } else if tag == 532 && xs.len() >= 6 {
+                        Some(TagValue::F32Six([xs[0], xs[1], xs[2], xs[3], xs[4], xs[5]]))
+                    } else {
+                        Some(TagValue::F32Slice(xs))
+                    }
+                }
+                D::Double | D::Srational => {
+                    Some(TagValue::F64Slice(slice_from_raw_opt::<f64>(input.ptr1, n).to_vec()))
+                }
+                D::Any => Some(TagValue::U8Slice(slice_from_raw_opt::<u8>(input.ptr1, n).to_vec())),
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Apply a parsed `TIFFVSetField` argument bundle on `tif`.
+#[no_mangle]
+pub extern "C" fn tiff_ffi_set_field_value(
+    tif: *mut TiffHandle,
+    tag: u32,
+    meta: *const SetFieldMeta,
+    input: *const SetFieldInput,
+) -> c_int {
     guard(0, || {
-        crate::handlers::emit_error(
-            tif,
-            "TIFFSetField",
-            &format!("tag {tag}: not supported (read-only library)"),
-        );
-        0
+        if tif.is_null() || meta.is_null() || input.is_null() {
+            return 0;
+        }
+        let handle = unsafe { &mut *tif };
+        let meta_ref = unsafe { &*meta };
+        let input_ref = unsafe { &*input };
+        let Some(val) = build_tag_value_from_input(tag, meta_ref, input_ref) else {
+            crate::handlers::emit_error(
+                tif,
+                "TIFFSetField",
+                &format!("tag {tag}: unknown or invalid field value"),
+            );
+            return 0;
+        };
+        if tag == 65538 {
+            let mode = input_ref.ival as c_int;
+            handle.jpeg_color_mode = mode;
+            handle.doc.set_jpeg_color_mode(mode as i32);
+            return 1;
+        }
+        match handle.doc.set_field(tag, val) {
+            Ok(()) => {
+                // C TIFFTAG_MATTEING=1 implies ExtraSamples=[ASSOCALPHA] if unset.
+                if tag == 32995 && input_ref.uval != 0 && !handle.doc.has_tag(338) {
+                    let _ = handle.doc.set_field(338, TagValue::U16Slice(vec![1]));
+                }
+                1
+            }
+            Err(e) => {
+                crate::handlers::emit_error(tif, "TIFFSetField", &format!("{e}"));
+                0
+            }
+        }
     })
 }

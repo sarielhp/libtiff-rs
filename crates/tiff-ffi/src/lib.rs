@@ -355,16 +355,28 @@ unsafe extern "C" fn file_size_proc(handle: *mut c_void) -> u64 {
 fn open_common(
     reader: ReaderKind,
     filename: &[u8],
-    mode: c_int,
+    mode_bytes: &[u8],
     fileno: c_int,
     clientdata: usize,
     procs: Procs,
     opts: Option<&handlers::OpenOptionsBox>,
     module: &str,
 ) -> *mut TiffHandle {
+    let mode = mode_value(mode_bytes);
     let self_cell = Arc::new(AtomicUsize::new(0));
     let core_opts = core_options(opts, Arc::clone(&self_cell));
-    let mut doc = match TiffDocument::open_with_options(reader, core_opts) {
+    let first = mode_bytes.first().copied().unwrap_or(b'r');
+    let doc_res = if first == b'w' {
+        let mode_str = String::from_utf8_lossy(mode_bytes);
+        TiffDocument::open_write_with_options(reader, &mode_str, core_opts)
+    } else if first == b'a' || (first == b'r' && mode_bytes.contains(&b'+')) {
+        Err(tiff_core::error::TiffCoreError::InvalidArgument(
+            "append/update mode not yet implemented".to_string(),
+        ))
+    } else {
+        TiffDocument::open_with_options(reader, core_opts)
+    };
+    let mut doc = match doc_res {
         Ok(d) => d,
         Err(e) => {
             let msg = format!("{e}");
@@ -467,7 +479,26 @@ pub extern "C" fn TIFFOpenExt(
         };
         let mode_bytes = cstr_bytes(mode).unwrap_or_else(|| b"r".to_vec());
         let path = std::ffi::OsStr::from_bytes(&name);
-        let file = match std::fs::File::open(path) {
+        let first = mode_bytes.first().copied().unwrap_or(b'r');
+        let open_res = if first == b'w' {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(path)
+        } else if first == b'a' {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .open(path)
+        } else if mode_bytes.contains(&b'+') {
+            std::fs::OpenOptions::new().read(true).write(true).open(path)
+        } else {
+            std::fs::File::open(path)
+        };
+        let file = match open_res {
             Ok(f) => f,
             Err(e) => {
                 let msg = format!("{}: {e}", String::from_utf8_lossy(&name));
@@ -494,7 +525,7 @@ pub extern "C" fn TIFFOpenExt(
         open_common(
             ReaderKind::File(reader::FileReader::new(file)),
             &name,
-            mode_value(&mode_bytes),
+            &mode_bytes,
             fd,
             fd as usize,
             file_procs(),
@@ -539,7 +570,7 @@ pub extern "C" fn TIFFFdOpenExt(
         open_common(
             ReaderKind::File(reader::FileReader::from_fd(fd)),
             &name,
-            mode_value(&mode_bytes),
+            &mode_bytes,
             fd,
             fd as usize,
             file_procs(),
@@ -621,7 +652,7 @@ pub extern "C" fn TIFFClientOpenExt(
         open_common(
             ReaderKind::Client(client),
             &name,
-            mode_value(&mode_bytes),
+            &mode_bytes,
             -1,
             thandle as usize,
             procs,
@@ -636,6 +667,10 @@ pub extern "C" fn TIFFClose(tif: *mut TiffHandle) {
     let _ = guard((), || {
         if tif.is_null() {
             return;
+        }
+        if let Err(e) = unsafe { (*tif).doc.finish_write() } {
+            let msg = format!("{e}");
+            handlers::emit_error(tif, "TIFFClose", &msg);
         }
         // Dropping the handle drops the document and its reader:
         // owned files are closed, client close procs are invoked.

@@ -20,6 +20,7 @@
 
 pub mod codec_query;
 pub mod decode;
+pub mod encode;
 pub mod error;
 pub mod fields;
 pub mod geometry;
@@ -29,6 +30,7 @@ pub mod tags;
 
 pub use codec_query::{CodecInfo, configured_codecs, is_codec_configured};
 pub use decode::{DirectoryInfo, TiffDocument};
+pub use encode::WriteOpenMode;
 pub use error::{CoreResult, DiagnosticHandler, OpenOptions, TiffCoreError};
 pub use fields::{
     FieldExtenderCallback, FieldInfo, FieldRegistry, TiffDataType, TiffSetGetFieldType,

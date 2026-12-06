@@ -46,10 +46,32 @@ typedef struct TiffGetFieldResult
     const void *ptr3;
 } TiffGetFieldResult;
 
+typedef struct TiffSetFieldMeta
+{
+    int32_t kind;
+    int32_t elem_type;
+    uint32_t fixed_count;
+} TiffSetFieldMeta;
+
+typedef struct TiffSetFieldInput
+{
+    uint64_t uval;
+    int64_t ival;
+    double fval;
+    uint32_t count;
+    const void *ptr1;
+    const void *ptr2;
+    const void *ptr3;
+} TiffSetFieldInput;
+
 extern void tiff_ffi_get_field(TIFF *tif, uint32_t tag, int defaulted,
                                TiffGetFieldResult *out);
 extern int tiff_ffi_set_jpeg_color_mode(TIFF *tif, int value);
-extern int tiff_ffi_set_field_stub(TIFF *tif, uint32_t tag);
+extern void tiff_ffi_set_field_meta(TIFF *tif, uint32_t tag,
+                                    TiffSetFieldMeta *out);
+extern int tiff_ffi_set_field_value(TIFF *tif, uint32_t tag,
+                                    const TiffSetFieldMeta *meta,
+                                    const TiffSetFieldInput *input);
 extern void *tiff_ffi_handler_plain(int is_error);
 extern void *tiff_ffi_handler_ext(int is_error);
 extern void *tiff_ffi_handler_extr(TIFF *tif, int is_error, void **user_data);
@@ -583,19 +605,115 @@ int TIFFGetFieldDefaulted(TIFF *tif, uint32_t tag, ...)
 }
 
 /* ------------------------------------------------------------------ */
-/* TIFFSetField family (read-only library).                           */
+/* TIFFSetField family.                                               */
 /* ------------------------------------------------------------------ */
 
 #define TIFFTAG_JPEGCOLORMODE_TRAMPOLINE 65538u
 
+enum
+{
+    SET_UNKNOWN = 0,
+    SET_U8 = 1,
+    SET_I8 = 2,
+    SET_U16 = 3,
+    SET_I16 = 4,
+    SET_U32 = 5,
+    SET_I32 = 6,
+    SET_U64 = 7,
+    SET_I64 = 8,
+    SET_F32 = 9,
+    SET_F64 = 10,
+    SET_ASCII = 11,
+    SET_U16_PAIR = 12,
+    SET_COLORMAP = 13,
+    SET_TRANSFERFUNC = 14,
+    SET_C0_PTR = 15,
+    SET_C16_PTR = 16,
+    SET_C32_PTR = 17
+};
+
 int TIFFVSetField(TIFF *tif, uint32_t tag, va_list ap)
 {
+    TiffSetFieldMeta meta;
+    TiffSetFieldInput input;
     if (tag == TIFFTAG_JPEGCOLORMODE_TRAMPOLINE)
     {
         int value = va_arg(ap, int);
         return tiff_ffi_set_jpeg_color_mode(tif, value);
     }
-    return tiff_ffi_set_field_stub(tif, tag);
+    memset(&meta, 0, sizeof(meta));
+    memset(&input, 0, sizeof(input));
+    tiff_ffi_set_field_meta(tif, tag, &meta);
+    switch (meta.kind)
+    {
+    case SET_U8:
+        input.uval = (uint8_t)va_arg(ap, unsigned int);
+        break;
+    case SET_I8:
+        input.ival = (int8_t)va_arg(ap, int);
+        break;
+    case SET_U16:
+        input.uval = (uint16_t)va_arg(ap, unsigned int);
+        break;
+    case SET_I16:
+        input.ival = (int16_t)va_arg(ap, int);
+        break;
+    case SET_U32:
+        input.uval = va_arg(ap, uint32_t);
+        break;
+    case SET_I32:
+        input.ival = va_arg(ap, int);
+        break;
+    case SET_U64:
+        input.uval = va_arg(ap, uint64_t);
+        break;
+    case SET_I64:
+        input.ival = va_arg(ap, int64_t);
+        break;
+    case SET_F32:
+        input.fval = va_arg(ap, double);
+        break;
+    case SET_F64:
+        input.fval = va_arg(ap, double);
+        break;
+    case SET_ASCII:
+        input.ptr1 = va_arg(ap, const char *);
+        break;
+    case SET_U16_PAIR:
+        input.uval = (uint16_t)va_arg(ap, unsigned int);
+        input.ival = (uint16_t)va_arg(ap, unsigned int);
+        break;
+    case SET_COLORMAP:
+        input.count = meta.fixed_count;
+        input.ptr1 = va_arg(ap, const uint16_t *);
+        input.ptr2 = va_arg(ap, const uint16_t *);
+        input.ptr3 = va_arg(ap, const uint16_t *);
+        break;
+    case SET_TRANSFERFUNC:
+        input.count = meta.fixed_count;
+        input.ptr1 = va_arg(ap, const uint16_t *);
+        if (meta.elem_type > 1)
+        {
+            input.ptr2 = va_arg(ap, const uint16_t *);
+            input.ptr3 = va_arg(ap, const uint16_t *);
+        }
+        break;
+    case SET_C0_PTR:
+        input.count = meta.fixed_count;
+        input.ptr1 = va_arg(ap, const void *);
+        break;
+    case SET_C16_PTR:
+        input.count = (uint16_t)va_arg(ap, unsigned int);
+        input.ptr1 = va_arg(ap, const void *);
+        break;
+    case SET_C32_PTR:
+        input.count = va_arg(ap, uint32_t);
+        input.ptr1 = va_arg(ap, const void *);
+        break;
+    default:
+        return tiff_ffi_set_field_value(tif, tag, &meta, &input);
+    }
+    return tiff_ffi_set_field_value(tif, tag, &meta, &input);
 }
 
 int TIFFSetField(TIFF *tif, uint32_t tag, ...)

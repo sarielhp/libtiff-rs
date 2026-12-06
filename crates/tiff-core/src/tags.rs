@@ -222,6 +222,37 @@ impl TagValue {
             _ => None,
         }
     }
+
+    /// Interpret as a signed `i64` where possible.
+    pub fn as_i64(&self) -> Option<i64> {
+        match self {
+            Self::I16(v) => Some(i64::from(*v)),
+            Self::I32(v) => Some(i64::from(*v)),
+            Self::I64(v) => Some(*v),
+            Self::U16(v) => Some(i64::from(*v)),
+            Self::U32(v) => Some(i64::from(*v)),
+            Self::U64(v) => i64::try_from(*v).ok(),
+            Self::U16Slice(s) => s.first().map(|&v| i64::from(v)),
+            Self::U32Slice(s) => s.first().map(|&v| i64::from(v as i32)),
+            Self::U64Slice(s) => s.first().copied().map(|v| v as i64),
+            _ => None,
+        }
+    }
+
+    /// Interpret integer scalar or slice values as `Vec<u64>`.
+    pub fn as_u64_slice(&self) -> Option<Vec<u64>> {
+        match self {
+            Self::U8Slice(s) => Some(s.iter().map(|&x| u64::from(x)).collect()),
+            Self::U16(v) => Some(vec![u64::from(*v)]),
+            Self::U32(v) => Some(vec![u64::from(*v)]),
+            Self::U64(v) => Some(vec![*v]),
+            Self::U16Pair(a, b) => Some(vec![u64::from(*a), u64::from(*b)]),
+            Self::U16Slice(s) => Some(s.iter().map(|&x| u64::from(x)).collect()),
+            Self::U32Slice(s) => Some(s.iter().map(|&x| u64::from(x)).collect()),
+            Self::U64Slice(s) => Some(s.clone()),
+            _ => None,
+        }
+    }
 }
 
 /// One directory's decoded tags, with `TIFFGetFieldDefaulted` lookup.
