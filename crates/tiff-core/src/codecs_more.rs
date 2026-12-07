@@ -541,8 +541,8 @@ pub fn decode_lerc(
     let bands = decoded.bands();
     let infos = decoded.info().bands();
     let masks = decoded.band_masks();
-    if bands.is_empty() || infos.is_empty() {
-        return Err(TiffCoreError::Decode("LERC: empty decoded band set".to_string()));
+    if bands.is_empty() || infos.len() != bands.len() || masks.len() != bands.len() {
+        return Err(TiffCoreError::Decode("LERC: invalid decoded band set".to_string()));
     }
     let first = &infos[0];
     if first.width != width || first.height != height {
@@ -554,6 +554,30 @@ pub fn decode_lerc(
     let npixels = (width as usize)
         .checked_mul(height as usize)
         .ok_or(TiffCoreError::InvalidGeometry("LERC: pixel count overflow"))?;
+    for (b_idx, band) in bands.iter().enumerate() {
+        let binfo = &infos[b_idx];
+        if binfo.width != width || binfo.height != height {
+            return Err(TiffCoreError::Decode(
+                "LERC: mismatched band dimensions".to_string(),
+            ));
+        }
+        let need_vals = npixels
+            .checked_mul(binfo.depth as usize)
+            .ok_or(TiffCoreError::InvalidGeometry("LERC: band sample overflow"))?;
+        let actual_vals = match band {
+            lerc_core::PixelData::I8(v) => v.len(),
+            lerc_core::PixelData::U8(v) => v.len(),
+            lerc_core::PixelData::I16(v) => v.len(),
+            lerc_core::PixelData::U16(v) => v.len(),
+            lerc_core::PixelData::I32(v) => v.len(),
+            lerc_core::PixelData::U32(v) => v.len(),
+            lerc_core::PixelData::F32(v) => v.len(),
+            lerc_core::PixelData::F64(v) => v.len(),
+        };
+        if actual_vals < need_vals || masks[b_idx].as_ref().is_some_and(|m| m.len() < npixels) {
+            return Err(TiffCoreError::Decode("LERC: truncated band or mask buffer".to_string()));
+        }
+    }
     let mut out = Vec::with_capacity(expected_bytes);
 
     if bands.len() == 1 {

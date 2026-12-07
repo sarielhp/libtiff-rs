@@ -377,7 +377,14 @@ pub extern "C" fn TIFFWriteScanline(
             return -1;
         }
         let doc = unsafe { &mut (*tif).doc };
-        let scanline = doc.scanline_size_64() as usize;
+        let Ok(scanline) = usize::try_from(doc.scanline_size_64()) else {
+            crate::handlers::emit_error(tif, "TIFFWriteScanline", "Scanline size overflow");
+            return -1;
+        };
+        if scanline > isize::MAX as usize {
+            crate::handlers::emit_error(tif, "TIFFWriteScanline", "Scanline size overflow");
+            return -1;
+        }
         let slice = if scanline == 0 {
             &[]
         } else {
@@ -553,7 +560,14 @@ pub extern "C" fn TIFFWriteTile(
             return -1;
         }
         let doc = unsafe { &mut (*tif).doc };
-        let tile_bytes = doc.tile_size_64() as usize;
+        let Ok(tile_bytes) = usize::try_from(doc.tile_size_64()) else {
+            crate::handlers::emit_error(tif, "TIFFWriteTile", "Tile size overflow");
+            return -1;
+        };
+        if tile_bytes > isize::MAX as usize {
+            crate::handlers::emit_error(tif, "TIFFWriteTile", "Tile size overflow");
+            return -1;
+        }
         let slice = if tile_bytes == 0 {
             &[]
         } else {

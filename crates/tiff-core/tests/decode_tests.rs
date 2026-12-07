@@ -475,3 +475,31 @@ fn giant_strip_byte_count_rejected_without_oom() {
     let mut row = vec![0u8; doc.scanline_size() as usize];
     assert!(doc.read_scanline(&mut row, 0, 0).is_err());
 }
+
+#[test]
+fn chop_single_strip_rejects_huge_virtual_height_without_oom() {
+    let mut tiff = Vec::new();
+    tiff.extend_from_slice(b"II*\x00");
+    tiff.extend_from_slice(&8u32.to_le_bytes());
+    let entries: &[(u16, u16, u32, u32)] = &[
+        (256, 4, 1, 7795),        // ImageWidth
+        (257, 4, 1, 0xe1e1_0c32), // huge ImageLength (~3.79B)
+        (258, 3, 1, 8),           // BitsPerSample
+        (259, 3, 1, 1),           // Compression = None
+        (262, 3, 1, 0),           // Photometric = MinIsWhite
+        (273, 4, 1, 200),         // StripOffsets
+        (279, 4, 1, 76042),       // StripByteCounts
+    ];
+    tiff.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    for &(tag, ty, cnt, val) in entries {
+        tiff.extend_from_slice(&tag.to_le_bytes());
+        tiff.extend_from_slice(&ty.to_le_bytes());
+        tiff.extend_from_slice(&cnt.to_le_bytes());
+        tiff.extend_from_slice(&val.to_le_bytes());
+    }
+    tiff.extend_from_slice(&0u32.to_le_bytes());
+    tiff.resize(256, 0);
+
+    let doc = tiff_core::TiffDocument::open(std::io::Cursor::new(tiff)).unwrap();
+    assert_eq!(doc.number_of_strips(), 1);
+}

@@ -16,7 +16,7 @@
       "name": "test_signed_tags",
       "passed": true,
       "exit_code": 0,
-      "stderr_tail": "TIFFReadDirectory: unknown tag 65127\nTIFFReadDirectory: unknown tag 65129\nTIFFReadDirectory: unknown tag 65131\nTIFFReadDirectory: unknown tag 65133\n"
+      "stderr_tail": "TIFFSetField: invalid argument: tag 65128: 64-bit value out of range for ClassicTIFF\nTIFFSetField: invalid argument: tag 65130: 64-bit value out of range for ClassicTIFF\nTIFFSetField: invalid argument: tag 65132: 64-bit value out of range for ClassicTIFF\nTIFFSetField: invalid argument: tag 65134: 64-bit value out of range for ClassicTIFF\n"
     },
     {
       "name": "test_directory",

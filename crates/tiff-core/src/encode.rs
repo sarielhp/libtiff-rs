@@ -424,11 +424,20 @@ pub(crate) fn write_link<W: Write + Seek>(
     Ok(())
 }
 
+fn sync_live_eof<W: Seek>(writer: &mut W, state: &mut TiffWriteState) -> CoreResult<()> {
+    let live_end = writer.seek(SeekFrom::End(0))?;
+    if state.append_pos < live_end {
+        state.append_pos = live_end;
+    }
+    Ok(())
+}
+
 pub(crate) fn write_chunk_at<W: Read + Write + Seek>(
     writer: &mut W,
     state: &mut TiffWriteState,
     data: &[u8],
 ) -> CoreResult<(u64, u64)> {
+    sync_live_eof(writer, state)?;
     let offset = state.append_pos;
     writer.seek(SeekFrom::Start(offset))?;
     writer.write_all(data)?;
@@ -864,6 +873,7 @@ pub(crate) fn patch_strile_arrays_in_ifd<W: Read + Write + Seek>(
         }
     }
     let only_trailing_dir = state.dir_records.len() == 1;
+    sync_live_eof(writer, state)?;
     for (tag, pos) in entry_positions {
         let vals = if tag == offs_tag {
             &state.strile_offsets
@@ -972,6 +982,7 @@ fn serialize_ifd_block<W: Read + Write + Seek>(
         .map(|e| ((e.3.len() as u64) + 1) & !1)
         .sum();
     let total_bytes = new_table_bytes + next_ptr_sz + external_bytes;
+    sync_live_eof(writer, state)?;
     let at_eof = !require_in_place
         && eof_expand.is_some()
         && reuse_slot.is_some_and(|(old_off, slot_end, old_total)| {
@@ -1217,9 +1228,14 @@ pub(crate) fn write_ifd<W: Read + Write + Seek>(
             let rec = &state.dir_records[idx];
             let reuse = allow_in_place.then_some((rec.ifd_offset, rec.slot_end, rec.slot_bytes));
             let expand = (rec.allow_eof_expand && allow_in_place).then_some(rec.trailing_extent);
+            let live_next = if rec.next_ifd_offset == 0 && rec.slot_end > 0 {
+                read_link_target(writer, rec.slot_end, be, bigtiff).unwrap_or(0)
+            } else {
+                rec.next_ifd_offset
+            };
             (
                 rec.link_pos,
-                rec.next_ifd_offset,
+                live_next,
                 Some(idx),
                 reuse,
                 expand,

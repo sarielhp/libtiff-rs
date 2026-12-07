@@ -88,7 +88,7 @@ static HANDLERS_INIT: Once = Once::new();
 
 fn ensure_initialised() {
     HANDLERS_INIT.call_once(|| {
-        let mut g = GLOBAL_HANDLERS.lock().unwrap();
+        let mut g = GLOBAL_HANDLERS.lock().unwrap_or_else(|e| e.into_inner());
         if g.error_plain == 0 {
             g.error_plain = default_error_handler_addr();
         }
@@ -142,7 +142,7 @@ fn handler_addr_ext(h: ExtHandler) -> usize {
 pub extern "C" fn tiff_ffi_handler_plain(is_error: c_int) -> *mut c_void {
     guard(std::ptr::null_mut::<c_void>(), || {
         ensure_initialised();
-        let g = GLOBAL_HANDLERS.lock().unwrap();
+        let g = GLOBAL_HANDLERS.lock().unwrap_or_else(|e| e.into_inner());
         let addr = if is_error != 0 {
             g.error_plain
         } else {
@@ -157,7 +157,7 @@ pub extern "C" fn tiff_ffi_handler_plain(is_error: c_int) -> *mut c_void {
 pub extern "C" fn tiff_ffi_handler_ext(is_error: c_int) -> *mut c_void {
     guard(std::ptr::null_mut::<c_void>(), || {
         ensure_initialised();
-        let g = GLOBAL_HANDLERS.lock().unwrap();
+        let g = GLOBAL_HANDLERS.lock().unwrap_or_else(|e| e.into_inner());
         let addr = if is_error != 0 {
             g.error_ext
         } else {
@@ -289,7 +289,7 @@ pub(crate) fn emit_with_extr(
 pub extern "C" fn TIFFSetErrorHandler(handler: PlainHandler) -> PlainHandler {
     guard(None, || {
         ensure_initialised();
-        let mut g = GLOBAL_HANDLERS.lock().unwrap();
+        let mut g = GLOBAL_HANDLERS.lock().unwrap_or_else(|e| e.into_inner());
         let prev = g.error_plain;
         g.error_plain = handler_addr_plain(handler);
         plain_as_handler(prev)
@@ -300,7 +300,7 @@ pub extern "C" fn TIFFSetErrorHandler(handler: PlainHandler) -> PlainHandler {
 pub extern "C" fn TIFFSetErrorHandlerExt(handler: ExtHandler) -> ExtHandler {
     guard(None, || {
         ensure_initialised();
-        let mut g = GLOBAL_HANDLERS.lock().unwrap();
+        let mut g = GLOBAL_HANDLERS.lock().unwrap_or_else(|e| e.into_inner());
         let prev = g.error_ext;
         g.error_ext = handler_addr_ext(handler);
         ext_as_handler(prev)
@@ -311,7 +311,7 @@ pub extern "C" fn TIFFSetErrorHandlerExt(handler: ExtHandler) -> ExtHandler {
 pub extern "C" fn TIFFSetWarningHandler(handler: PlainHandler) -> PlainHandler {
     guard(None, || {
         ensure_initialised();
-        let mut g = GLOBAL_HANDLERS.lock().unwrap();
+        let mut g = GLOBAL_HANDLERS.lock().unwrap_or_else(|e| e.into_inner());
         let prev = g.warning_plain;
         g.warning_plain = handler_addr_plain(handler);
         plain_as_handler(prev)
@@ -322,7 +322,7 @@ pub extern "C" fn TIFFSetWarningHandler(handler: PlainHandler) -> PlainHandler {
 pub extern "C" fn TIFFSetWarningHandlerExt(handler: ExtHandler) -> ExtHandler {
     guard(None, || {
         ensure_initialised();
-        let mut g = GLOBAL_HANDLERS.lock().unwrap();
+        let mut g = GLOBAL_HANDLERS.lock().unwrap_or_else(|e| e.into_inner());
         let prev = g.warning_ext;
         g.warning_ext = handler_addr_ext(handler);
         ext_as_handler(prev)
@@ -456,7 +456,7 @@ pub extern "C" fn TIFFSetTagExtender(
     proc_: Option<unsafe extern "C" fn(*mut crate::TiffHandle)>,
 ) -> Option<unsafe extern "C" fn(*mut crate::TiffHandle)> {
     guard(None, || {
-        let mut g = TAG_EXTENDER.lock().unwrap();
+        let mut g = TAG_EXTENDER.lock().unwrap_or_else(|e| e.into_inner());
         let prev = *g;
         *g = proc_.map(|f| f as *const std::ffi::c_void as usize);
         prev.map(|addr| unsafe {

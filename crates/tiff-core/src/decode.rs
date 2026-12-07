@@ -1200,18 +1200,33 @@ impl<R: Read + Seek> TiffDocument<R> {
         }
     }
 
+    /// Reset the active subdirectory offset to `0` (`TIFFSetSubDirectory(tif, 0)`).
+    pub fn reset_sub_directory_zero(&mut self) {
+        self.main_index = u32::MAX;
+        self.info.offset = 0;
+        if let Some(st) = &mut self.write_state {
+            st.active_existing_dir = None;
+            st.flushed_link_pos = None;
+            st.active_custom_offset = None;
+            st.active_sub_dir = None;
+            st.dir_index = u32::MAX;
+        }
+    }
+
+    /// Emit deferred initial unknown-tag warnings once a global tag extender has run.
+    pub fn finish_initial_extender(&mut self) {
+        if self.options.defer_initial_unknown_tag_warnings {
+            self.options.defer_initial_unknown_tag_warnings = false;
+            self.warn_unknown_tags();
+        }
+    }
+
     /// Read the directory at `offset` as the current (sub) directory
     /// (`TIFFSetSubDirectory`). Main-chain offsets position on that
     /// directory; other offsets load a lenient custom snapshot.
     pub fn set_sub_directory(&mut self, offset: u64) -> CoreResult<()> {
         if offset == 0 {
-            if let Some(st) = &mut self.write_state {
-                st.active_existing_dir = None;
-                st.flushed_link_pos = None;
-                st.dir_index = u32::MAX;
-                self.main_index = u32::MAX;
-                self.info.offset = 0;
-            }
+            self.reset_sub_directory_zero();
             return Err(TiffCoreError::InvalidArgument(
                 "TIFFSetSubDirectory: offset 0".to_string(),
             ));
@@ -1670,7 +1685,9 @@ impl<R: Read + Seek> TiffDocument<R> {
         self.custom_tags.clear();
         self.scanline_cache = None;
         self.sync_sgilog_format();
-        self.warn_unknown_tags();
+        if !self.options.defer_initial_unknown_tag_warnings {
+            self.warn_unknown_tags();
+        }
     }
 
     fn warn_unknown_tags(&self) {
@@ -4580,6 +4597,14 @@ fn chop_single_uncompressed_strip(info: &mut DirectoryInfo) {
     }
     let offset0 = info.strip_offsets[0];
     let bytecount0 = info.strip_byte_counts[0];
+    // Never allocate giant chopped strile arrays for truncated/crafted headers:
+    // mirror upstream's >1M guard against available strip bytes and bound total array size.
+    if stripbytes == 0
+        || (nstrips > 1_000_000 && stripbytes > bytecount0 / u64::from(nstrips - 1))
+        || u64::from(nstrips).saturating_mul(16) > 64 * 1024 * 1024
+    {
+        return;
+    }
     let mut offsets = Vec::with_capacity(nstrips as usize);
     let mut counts = Vec::with_capacity(nstrips as usize);
     for i in 0..nstrips {

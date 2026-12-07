@@ -215,7 +215,7 @@ pub(crate) fn cstr_string(ptr: *const c_char) -> Option<String> {
 static INTERNED_STRINGS: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
 
 pub(crate) fn intern_cstring(s: &str) -> *const c_char {
-    let mut cache = INTERNED_STRINGS.lock().unwrap();
+    let mut cache = INTERNED_STRINGS.lock().unwrap_or_else(|e| e.into_inner());
     let map = cache.get_or_insert_with(HashMap::new);
     if let Some(&p) = map.get(s) {
         return p as *const c_char;
@@ -273,6 +273,7 @@ fn core_options(
             core.warn_about_unknown_tags = v;
         }
     }
+    core.defer_initial_unknown_tag_warnings = true;
     let err_extr = opts.and_then(|o| o.error_extr);
     let warn_extr = opts.and_then(|o| o.warning_extr);
     let err_cell = Arc::clone(&self_cell);
@@ -444,6 +445,7 @@ fn open_common(
             unsafe { std::mem::transmute::<usize, unsafe extern "C" fn(*mut TiffHandle)>(extender) };
         unsafe { f(ptr) };
     }
+    unsafe { (*ptr).doc.finish_initial_extender() };
     ptr
 }
 
@@ -1042,6 +1044,17 @@ pub extern "C" fn TIFFSetDirectory(tif: *mut TiffHandle, dir: u32) -> c_int {
 
 #[no_mangle]
 pub extern "C" fn TIFFSetSubDirectory(tif: *mut TiffHandle, offset: u64) -> c_int {
+    if offset == 0 {
+        return guard(0, || {
+            if !tif.is_null() {
+                // SAFETY: non-null handle checked above.
+                let handle = unsafe { &mut *tif };
+                handle.on_directory_change();
+                handle.doc.reset_sub_directory_zero();
+            }
+            0
+        });
+    }
     dir_op(tif, "TIFFSetSubDirectory", |doc| {
         doc.set_sub_directory(offset)
     })
@@ -1913,23 +1926,29 @@ fn rgba_image_impl(
             // SAFETY: live handle checked above; raster holds
             // width*height u32s by API contract.
             let handle = unsafe { &mut *tif };
-            let pixels = handle
+            let n = usize::try_from(width)
+                .ok()
+                .and_then(|w| usize::try_from(height).ok().and_then(|h| w.checked_mul(h)))
+                .filter(|&n| n.checked_mul(4).is_some_and(|b| b <= isize::MAX as usize))
+                .ok_or_else(|| "RGBA raster dimensions overflow".to_string())?;
+            if n == 0 {
+                return Ok(());
+            }
+            // SAFETY: live pointer checked non-null; caller guarantees raster
+            // holds at least width * height u32s, checked <= isize::MAX bytes.
+            let dst = unsafe { std::slice::from_raw_parts_mut(raster, n) };
+            handle
                 .doc
-                .read_rgba_image_oriented(
+                .read_rgba_raster_oriented(
+                    dst,
                     width,
                     height,
+                    0,
+                    0,
                     orientation,
                     stop_on_error != 0,
                 )
-                .map_err(|e| format!("{e}"))?;
-            let n = (width as usize).saturating_mul(height as usize).min(pixels.len());
-            if n > 0 {
-                // SAFETY: raster sized width*height by contract.
-                unsafe {
-                    std::ptr::copy_nonoverlapping(pixels.as_ptr(), raster, n);
-                }
-            }
-            Ok(())
+                .map_err(|e| format!("{e}"))
         },
     );
     match outcome {

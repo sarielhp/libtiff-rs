@@ -448,14 +448,25 @@ pub extern "C" fn TIFFSwabDouble(p: *mut f64) {
 }
 
 fn swab_array<T: Copy>(p: *mut T, n: i64, swap: impl Fn(T) -> T) {
-    if p.is_null() || n <= 0 {
-        return;
-    }
-    // SAFETY: caller passes n elements.
-    let slice = unsafe { std::slice::from_raw_parts_mut(p, n as usize) };
-    for slot in slice.iter_mut() {
-        *slot = swap(*slot);
-    }
+    let _ = guard((), || {
+        if p.is_null() || n <= 0 {
+            return;
+        }
+        let Ok(cnt) = usize::try_from(n) else {
+            return;
+        };
+        if cnt
+            .checked_mul(std::mem::size_of::<T>())
+            .is_none_or(|bytes| bytes > isize::MAX as usize)
+        {
+            return;
+        }
+        // SAFETY: caller passes `cnt` elements and byte length fits within `isize::MAX`.
+        let slice = unsafe { std::slice::from_raw_parts_mut(p, cnt) };
+        for slot in slice.iter_mut() {
+            *slot = swap(*slot);
+        }
+    });
 }
 
 #[no_mangle]
@@ -489,8 +500,14 @@ pub extern "C" fn TIFFSwabArrayOfTriples(p: *mut u8, n: i64) {
         if p.is_null() || n <= 0 {
             return;
         }
-        // SAFETY: caller passes n triples (3*n bytes).
-        let slice = unsafe { std::slice::from_raw_parts_mut(p, (n as usize) * 3) };
+        let Some(total_bytes) = usize::try_from(n).ok().and_then(|c| c.checked_mul(3)) else {
+            return;
+        };
+        if total_bytes > isize::MAX as usize {
+            return;
+        }
+        // SAFETY: caller passes n triples (`total_bytes <= isize::MAX`).
+        let slice = unsafe { std::slice::from_raw_parts_mut(p, total_bytes) };
         for triple in slice.chunks_exact_mut(3) {
             triple.swap(0, 2);
         }

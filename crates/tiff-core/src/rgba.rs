@@ -838,6 +838,9 @@ fn read_rgba_contig_streaming<R: Read + Seek>(
     let uint_fast8 = bps == 8
         && info.sample_format_scalar() == 1
         && (!packed_ycbcr || info.compression == 7);
+    let uint_sub8 = matches!(bps, 1 | 2 | 4)
+        && info.sample_format_scalar() == 1
+        && !packed_ycbcr;
 
     let x_end = win.col0.saturating_add(win.rwmin);
     let y_end = win.row0.saturating_add(win.rhmin);
@@ -873,6 +876,17 @@ fn read_rgba_contig_streaming<R: Read + Seek>(
                 }
             };
             write_chunk_u8(ctx, info, &geom, &data, x0, y0, win, stop_on_error, out)?;
+        } else if uint_sub8 {
+            let data = match doc.decode_encoded_chunk(idx, is_tile, ChunkMode::RgbaSamples) {
+                Ok(d) => d,
+                Err(e) => {
+                    if stop_on_error {
+                        return Err(e);
+                    }
+                    continue;
+                }
+            };
+            write_chunk_sub8(ctx, &geom, bps, &data, x0, y0, win, stop_on_error, out)?;
         } else {
             let chunk = match chunk_samples(doc, idx, is_tile) {
                 Ok(c) => c,
@@ -974,6 +988,65 @@ fn write_chunk_u8(
             let n = spp.min(tmp.len());
             for i in 0..n {
                 tmp[i] = u64::from(data.get(base + i).copied().unwrap_or(0));
+            }
+            match convert_pixel(ctx, &tmp[..n]) {
+                Ok(v) => out[row_dst + ox as usize] = v,
+                Err(e) => {
+                    if stop_on_error {
+                        return Err(e);
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_chunk_sub8(
+    ctx: &Ctx,
+    geom: &ChunkGeom,
+    bps: u16,
+    data: &[u8],
+    x0: u32,
+    y0: u32,
+    win: RgbaWindow,
+    stop_on_error: bool,
+    out: &mut [u32],
+) -> CoreResult<()> {
+    let spp = geom.spp_chunk.max(1);
+    let bps_u = bps as usize;
+    let x_end = win.col0.saturating_add(win.rwmin);
+    let y_end = win.row0.saturating_add(win.rhmin);
+    let y_base = win.rh - win.rhmin;
+    let cy_start = win.row0.saturating_sub(y0);
+    let cy_end = geom.chunk_h.min(y_end.saturating_sub(y0));
+    let cx_start = win.col0.saturating_sub(x0);
+    let cx_end = geom.chunk_w.min(x_end.saturating_sub(x0));
+    let row_bytes = (geom.chunk_w as usize)
+        .checked_mul(spp)
+        .and_then(|n| n.checked_mul(bps_u))
+        .map(|bits| bits.div_ceil(8))
+        .ok_or_else(|| TiffCoreError::LimitsExceeded("row bit width overflow".to_string()))?;
+    let mask = ((1u32 << bps_u) - 1) as u64;
+    let mut tmp = [0u64; 8];
+
+    for cy in cy_start..cy_end {
+        let rel_y = (y0 + cy) - win.row0;
+        let oy = if win.flip_v { win.rh - 1 - rel_y } else { y_base + rel_y };
+        let row_byte_off = (cy as usize).saturating_mul(row_bytes);
+        let row_dst = (oy * win.rw) as usize;
+        for cx in cx_start..cx_end {
+            let rel_x = (x0 + cx) - win.col0;
+            let ox = if win.flip_h { win.rwmin - 1 - rel_x } else { rel_x };
+            let n = spp.min(tmp.len());
+            let sample_base = (cx as usize).saturating_mul(spp);
+            for (i, slot) in tmp[..n].iter_mut().enumerate() {
+                let bitpos = (sample_base + i) * bps_u;
+                let byte_idx = row_byte_off + (bitpos >> 3);
+                let b = data.get(byte_idx).copied().unwrap_or(0);
+                let shift = 8 - bps_u - (bitpos & 7);
+                *slot = (u64::from(b) >> shift) & mask;
             }
             match convert_pixel(ctx, &tmp[..n]) {
                 Ok(v) => out[row_dst + ox as usize] = v,

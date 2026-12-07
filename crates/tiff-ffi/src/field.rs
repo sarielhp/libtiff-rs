@@ -530,7 +530,7 @@ pub(crate) fn gps_fields_slice() -> &'static [FieldInfo] {
 pub extern "C" fn _TIFFGetExifFields() -> *const CFieldArray {
     guard(std::ptr::null(), || {
         static CACHE: Mutex<Option<usize>> = Mutex::new(None);
-        let mut cache = CACHE.lock().unwrap();
+        let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(addr) = *cache {
             return addr as *const CFieldArray;
         }
@@ -544,7 +544,7 @@ pub extern "C" fn _TIFFGetExifFields() -> *const CFieldArray {
 pub extern "C" fn _TIFFGetGpsFields() -> *const CFieldArray {
     guard(std::ptr::null(), || {
         static CACHE: Mutex<Option<usize>> = Mutex::new(None);
-        let mut cache = CACHE.lock().unwrap();
+        let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(addr) = *cache {
             return addr as *const CFieldArray;
         }
@@ -644,7 +644,7 @@ fn builtin_codec_ptr(scheme: u16) -> Option<*const CCodec> {
     let info = tiff_core::codec_query::codec_info(scheme)?;
     static CACHE: Mutex<Option<std::collections::HashMap<u16, usize>>> =
         Mutex::new(None);
-    let mut cache = CACHE.lock().unwrap();
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let map = cache.get_or_insert_with(std::collections::HashMap::new);
     if let Some(&addr) = map.get(&scheme) {
         return Some(addr as *const CCodec);

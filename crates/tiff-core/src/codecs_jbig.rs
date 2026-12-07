@@ -442,6 +442,16 @@ pub fn decode_jbig(
     let total_bytes = bpl
         .checked_mul(yd)
         .ok_or(TiffCoreError::InvalidGeometry("JBIG: image byte size overflow"))?;
+    let max_bpl = (expected_width as usize).div_ceil(8).max(1);
+    let exp_total = max_bpl
+        .checked_mul((expected_height as usize).max(1))
+        .ok_or(TiffCoreError::InvalidGeometry("JBIG: expected size overflow"))?;
+    if total_bytes > exp_total.saturating_mul(4).max(1024 * 1024) {
+        return Err(TiffCoreError::LimitsExceeded(format!(
+            "JBIG BIE dimensions {xd}x{yd} exceed expected {expected_width}x{expected_height}"
+        )));
+    }
+    let max_rows = yd;
     let mut out = vec![0u8; total_bytes];
 
     let mut qm = QmDecoder::new(&raw, 20);
@@ -486,12 +496,18 @@ pub fn decode_jbig(
                         qm.marker_hit = None;
                     }
                     MARKER_NEWLEN if qm.pos + 6 <= raw.len() => {
-                        yd = u32::from_be_bytes([
+                        let new_yd = u32::from_be_bytes([
                             raw[qm.pos + 2],
                             raw[qm.pos + 3],
                             raw[qm.pos + 4],
                             raw[qm.pos + 5],
                         ]) as usize;
+                        if new_yd > max_rows {
+                            return Err(TiffCoreError::Decode(
+                                "JBIG: NEWLEN exceeds initial BIE height".to_string(),
+                            ));
+                        }
+                        yd = new_yd;
                         qm.pos += 6;
                         qm.marker_hit = None;
                     }
@@ -523,12 +539,18 @@ pub fn decode_jbig(
                     qm.reset();
                 }
                 MARKER_NEWLEN if qm.pos + 4 <= raw.len() => {
-                    yd = u32::from_be_bytes([
+                    let new_yd = u32::from_be_bytes([
                         raw[qm.pos],
                         raw[qm.pos + 1],
                         raw[qm.pos + 2],
                         raw[qm.pos + 3],
                     ]) as usize;
+                    if new_yd > max_rows {
+                        return Err(TiffCoreError::Decode(
+                            "JBIG: NEWLEN exceeds initial BIE height".to_string(),
+                        ));
+                    }
+                    yd = new_yd;
                     qm.pos += 4;
                     qm.init_stream();
                 }
@@ -805,5 +827,29 @@ mod tests {
         let got = decode_jbig(bie, 128, 64, 2).unwrap();
         assert_eq!(got, expected);
         assert!(decode_jbig(&[0u8; 10], 16, 16, 1).is_err());
+    }
+
+    #[test]
+    fn rejects_oversized_bie_and_growing_newlen() {
+        let giant_hdr: &[u8] = &[
+            0x00, 0x00, 0x01, 0x00,
+            0x00, 0x10, 0x00, 0x00, // XD = 1048576
+            0x00, 0x10, 0x00, 0x00, // YD = 1048576 (~128 GiB)
+            0x00, 0x10, 0x00, 0x00, // L0
+            0x00, 0x00, 0x03, 0x00,
+            0x50, 0xff, 0x02,
+        ];
+        assert!(decode_jbig(giant_hdr, 16, 16, 2).is_err());
+
+        let bad_newlen: &[u8] = &[
+            0x00, 0x00, 0x01, 0x00,
+            0x00, 0x00, 0x00, 0x08,
+            0x00, 0x00, 0x00, 0x04, // YD = 4
+            0x00, 0x00, 0x00, 0x04,
+            0x00, 0x00, 0x03, 0x00,
+            0x50, 0xff, 0x05, 0x00, 0x00, 0x00, 0x10, // NEWLEN = 16 > 4
+            0xff, 0x02,
+        ];
+        assert!(decode_jbig(bad_newlen, 8, 16, 2).is_err());
     }
 }

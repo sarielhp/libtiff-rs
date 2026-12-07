@@ -123,6 +123,8 @@ pub struct OpenOptions {
     pub max_cumulated_mem_alloc: usize,
     /// Whether to warn about directory tags that are not registered fields.
     pub warn_about_unknown_tags: bool,
+    /// Defer unknown-tag warnings during initial open until a tag extender runs.
+    pub defer_initial_unknown_tag_warnings: bool,
     /// Optional error diagnostic hook `(module, message)`.
     pub error_handler: Option<DiagnosticHandler>,
     /// Optional warning diagnostic hook `(module, message)`.
@@ -135,6 +137,7 @@ impl Default for OpenOptions {
             max_single_mem_alloc: 512 * 1024 * 1024,
             max_cumulated_mem_alloc: 1024 * 1024 * 1024,
             warn_about_unknown_tags: true,
+            defer_initial_unknown_tag_warnings: false,
             error_handler: None,
             warning_handler: None,
         }
