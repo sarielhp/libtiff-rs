@@ -20,7 +20,9 @@ jobs:
         run: |
           cargo test --workspace --locked --offline --lib
           cargo test -p tiff-core --locked --offline --test write_tests
-          cargo test -p tiff-core --locked --offline --test decode_tests giant_strip chop_single parallel_rgba
+          cargo test -p tiff-core --locked --offline --test decode_tests giant_strip
+          cargo test -p tiff-core --locked --offline --test decode_tests chop_single
+          cargo test -p tiff-core --locked --offline --test decode_tests parallel_rgba
       - name: Stage libraries, headers, pkg-config, CMake config, and .deb
         run: ruby tools/package.rb --deb
       - name: Verify ELF ABI & C/C++/CMake linkage

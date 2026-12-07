@@ -10,7 +10,9 @@ rust-and-abi:
     - cargo fetch --locked
     - cargo test --workspace --locked --offline --lib
     - cargo test -p tiff-core --locked --offline --test write_tests
-    - cargo test -p tiff-core --locked --offline --test decode_tests giant_strip chop_single parallel_rgba
+    - cargo test -p tiff-core --locked --offline --test decode_tests giant_strip
+    - cargo test -p tiff-core --locked --offline --test decode_tests chop_single
+    - cargo test -p tiff-core --locked --offline --test decode_tests parallel_rgba
     - ruby tools/package.rb --deb
     - dpkg-deb -I target/libtiff-rs_4.7.2_amd64.deb
     - ruby compat/r8_package_verify.rb
