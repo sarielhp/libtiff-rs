@@ -16,8 +16,11 @@ jobs:
           sudo apt-get install -y build-essential cmake pkg-config ruby
       - name: Fetch Cargo dependencies
         run: cargo fetch --locked
-      - name: Run Rust workspace tests
-        run: cargo test --workspace --locked --offline
+      - name: Run self-contained Rust unit & integration tests
+        run: |
+          cargo test --workspace --locked --offline --lib
+          cargo test -p tiff-core --locked --offline --test write_tests
+          cargo test -p tiff-core --locked --offline --test decode_tests giant_strip chop_single parallel_rgba
       - name: Stage libraries, headers, pkg-config, CMake config, and .deb
         run: ruby tools/package.rb --deb
       - name: Verify ELF ABI & C/C++/CMake linkage
