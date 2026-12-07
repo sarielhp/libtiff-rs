@@ -1,0 +1,69 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'fileutils'
+require 'open3'
+require 'optparse'
+
+module RepoCheckGate
+  ROOT = File.expand_path('..', __dir__).freeze
+  STAGE = '/tmp/sariel/libtiff/check_stage' # tmp-exempt: workspace check staging dir
+  RUBY_AUDIT = '/home/sariel/prog/standards/ruby/bin/ruby-audit'
+  RUBY_STATIC = '/home/sariel/prog/standards/ruby/bin/ruby-static-analysis'
+
+  SCRIPTS_TO_AUDIT = %w[
+    tools/package.rb
+    tools/check
+    compat/r8_package_verify.rb
+    compat/r10_downstream_verify.rb
+  ].freeze
+
+  module_function
+
+  def parse_options(argv)
+    opts = { fast: false }
+    OptionParser.new do |o|
+      o.banner = 'Usage: ruby tools/check [--fast]'
+      o.on('--fast', 'Run workspace tests + packaging + 204-ABI checks only') { opts[:fast] = true }
+    end.parse!(argv)
+    opts
+  end
+
+  def step!(label, *cmd)
+    puts "==> #{label}"
+    out, st = Open3.capture2e(*cmd, chdir: ROOT)
+    unless st.success?
+      warn out
+      abort("FAILED: #{label} (#{cmd.join(' ')})")
+    end
+    puts out.lines.last(6).join
+  end
+
+  def check_ruby_tools
+    return unless File.executable?(RUBY_AUDIT) && File.executable?(RUBY_STATIC)
+
+    step!('Ruby engineering audit', RUBY_AUDIT, *SCRIPTS_TO_AUDIT)
+    step!('Ruby static analysis', RUBY_STATIC, *SCRIPTS_TO_AUDIT)
+  end
+
+  def execute(argv = ARGV)
+    opts = parse_options(argv)
+    FileUtils.rm_rf(STAGE)
+
+    check_ruby_tools
+    step!('Workspace unit & integration tests', 'cargo', 'test', '--workspace', '--offline')
+    step!('Stage shared/static/cxx/.deb package', 'ruby', 'tools/package.rb', '--prefix', STAGE, '--deb')
+    deb_path = File.join(File.dirname(STAGE), 'libtiff-rs_4.7.2_amd64.deb')
+    step!('Verify .deb metadata', 'dpkg-deb', '-I', deb_path)
+    step!('R8 packaging, pkg-config, CMake & ELF ABI verify', 'ruby', 'compat/r8_package_verify.rb')
+    step!('R6.1 204-symbol ABI & open options verify', 'ruby', 'compat/r6a_api_verify.rb')
+    return puts('ALL FAST CHECKS PASSED') if opts[:fast]
+
+    step!('R6.2 20-codec cross-oracle verify', 'ruby', 'compat/r6b_codecs_verify.rb')
+    step!('R6.5 upstream MR reproducer verify', 'ruby', 'compat/r6e_mr_verify.rb')
+    step!('R10 downstream apps (1T + LIBTIFF_RS_THREADS=auto)', 'ruby', 'compat/r10_downstream_verify.rb')
+    puts 'ALL REPOSITORY QUALITY GATES PASSED'
+  end
+end
+
+RepoCheckGate.execute if $PROGRAM_NAME == __FILE__

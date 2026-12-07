@@ -1,10 +1,14 @@
 [package]
 name = "tiff-core"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Safe Rust TIFF/BigTIFF core library implementing libtiff read/write/codec semantics"
 
 [dependencies]
-tiff = { path = "../../upstream/image-tiff", features = ["deflate", "fax", "jpeg", "lzw", "zstd", "webp"] }
+tiff = { path = "../../vendor/image-tiff", features = ["deflate", "fax", "jpeg", "lzw", "zstd", "webp"] }
 fax34 = { package = "fax", version = "0.2" }
 weezl = "0.1"
 half = "2.4"

@@ -3,6 +3,13 @@ resolver = "2"
 members = ["crates/tiff-core", "crates/tiff-ffi"]
 exclude = ["fuzz/r1-adapter", "upstream", "vendor"]
 
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+keywords = ["tiff", "libtiff", "image", "ffi"]
+categories = ["multimedia::images", "external-ffi-bindings"]
+
 [patch.crates-io]
 image-webp = { path = "vendor/image-webp" }
 zune-jpeg = { path = "vendor/zune-jpeg" }

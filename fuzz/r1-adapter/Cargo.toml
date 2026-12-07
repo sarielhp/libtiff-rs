@@ -8,7 +8,7 @@ name = "r1_adapter"
 crate-type = ["staticlib"]
 
 [dependencies]
-tiff = { path = "../../upstream/image-tiff", features = ["deflate", "fax", "jpeg", "lzw", "zstd", "webp"] }
+tiff = { path = "../../vendor/image-tiff", features = ["deflate", "fax", "jpeg", "lzw", "zstd", "webp"] }
 
 [profile.release]
 panic = "unwind"

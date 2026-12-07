@@ -86,7 +86,8 @@ module TiffPackager
     options = {
       prefix: File.join(ROOT, 'target/stage'),
       skip_build: false,
-      strip: true
+      strip: true,
+      deb: false
     }
 
     OptionParser.new do |opts|
@@ -94,6 +95,7 @@ module TiffPackager
       opts.on('--prefix PATH', 'Staging prefix directory') { |v| options[:prefix] = File.expand_path(v) }
       opts.on('--skip-build', 'Stage existing target/release binaries without rebuilding') { options[:skip_build] = true }
       opts.on('--[no-]strip', 'Strip debug info in staged libs (default: strip)') { |v| options[:strip] = v }
+      opts.on('--deb', "Also build libtiff-rs_#{VERSION}_amd64.deb alongside prefix") { options[:deb] = true }
     end.parse!(argv)
 
     options
@@ -205,6 +207,39 @@ module TiffPackager
     puts "  headers: #{HEADERS.size} files in #{incdir}"
     puts "  pkgconfig: #{File.join(libdir, 'pkgconfig/libtiff-4.pc')}"
     puts "  cmake: #{File.join(libdir, 'cmake/tiff/tiff-config.cmake')}"
+    build_deb(prefix) if opts[:deb]
+  end
+
+  def build_deb(prefix)
+    deb_root = File.join(File.dirname(prefix), '_deb_pkg_root')
+    deb_out = File.join(File.dirname(prefix), "libtiff-rs_#{VERSION}_amd64.deb")
+    multi_lib = File.join(deb_root, 'usr/lib/x86_64-linux-gnu')
+    multi_inc = File.join(deb_root, 'usr/include/x86_64-linux-gnu')
+    debian_dir = File.join(deb_root, 'DEBIAN')
+    begin
+      FileUtils.rm_rf(deb_root)
+      FileUtils.mkdir_p([multi_lib, multi_inc, debian_dir])
+      File.chmod(0o755, deb_root, debian_dir)
+      FileUtils.cp_r(File.join(prefix, 'lib/.'), multi_lib, preserve: true)
+      FileUtils.cp_r(File.join(prefix, 'include/.'), multi_inc, preserve: true)
+      control = <<~CTL
+        Package: libtiff-rs
+        Version: #{VERSION}
+        Section: libs
+        Priority: optional
+        Architecture: amd64
+        Maintainer: libtiff-rs builders <noreply@localhost>
+        Provides: libtiff6 (= #{VERSION}-1), libtiffxx6 (= #{VERSION}-1), libtiff-dev (= #{VERSION}-1)
+        Description: Memory-safe Rust drop-in replacement for libtiff.so.6 and libtiffxx.so.6
+      CTL
+      control_path = File.join(debian_dir, 'control')
+      File.write(control_path, control)
+      File.chmod(0o644, control_path)
+      run!('dpkg-deb', '--build', '--root-owner-group', deb_root, deb_out)
+      puts "  deb: #{deb_out} (#{File.size(deb_out)} bytes)"
+    ensure
+      FileUtils.rm_rf(deb_root)
+    end
   end
 end
 

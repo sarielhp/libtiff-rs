@@ -426,7 +426,7 @@ impl<R: Read + Seek> TiffDocument<R> {
                 .get(1)
                 .map(|e| e.1);
             let geometry = info.geometry();
-            let tag_map = build_tag_map(&values, &info);
+            let tag_map = build_read_tag_map(&values, &info);
             let offsets: Vec<u64> = chain.entries.iter().map(|e| e.1).collect();
             let mut doc = TiffDocument {
                 io: IoBackend::HeaderOnly(Some(reader)),
@@ -1945,7 +1945,7 @@ impl<R: Read + Seek> TiffDocument<R> {
         self.values = values;
         self.info = build_info(&self.values, offset, next_offset);
         self.geometry = self.info.geometry();
-        self.tag_map = build_tag_map(&self.values, &self.info);
+        self.tag_map = build_read_tag_map(&self.values, &self.info);
         if self.values.contains_key(&333) {
             let be = self.big_endian_file;
             let bt = self.bigtiff_file;
@@ -2012,7 +2012,7 @@ impl<R: Read + Seek> TiffDocument<R> {
         self.values = values;
         self.info = build_info(&self.values, offset, next_offset);
         self.geometry = self.info.geometry();
-        self.tag_map = build_tag_map(&self.values, &self.info);
+        self.tag_map = build_read_tag_map(&self.values, &self.info);
         if self.values.contains_key(&333) {
             let be = self.big_endian_file;
             let bt = self.bigtiff_file;
@@ -5348,6 +5348,33 @@ fn estimate_rows_per_strip(info: &mut DirectoryInfo, tag_present: bool) {
     if !tag_present || tag_strips != actual_per_plane as u32 {
         info.rows_per_strip = info.height.div_ceil(actual_per_plane as u32);
     }
+}
+
+fn build_read_tag_map(values: &BTreeMap<u32, IfdValue>, info: &DirectoryInfo) -> IfdTagMap {
+    let mut map = build_tag_map(values, info);
+    if !info.is_tiled && !info.strip_offsets.is_empty() {
+        if info.rows_per_strip != u32::MAX {
+            map.insert(T_ROWSPERSTRIP as u16, TagValue::U32(info.rows_per_strip));
+        }
+        let raw_offs = values.get(&T_STRIPOFFSETS).map_or(0, |v| match v {
+            IfdValue::List(l) => l.len(),
+            _ => 1,
+        });
+        if raw_offs != info.strip_offsets.len() {
+            map.insert(T_STRIPOFFSETS as u16, TagValue::U64Slice(info.strip_offsets.clone()));
+        }
+        let raw_cnts = values.get(&T_STRIPBYTECOUNTS).map_or(0, |v| match v {
+            IfdValue::List(l) => l.len(),
+            _ => 1,
+        });
+        if raw_cnts != info.strip_byte_counts.len() {
+            map.insert(
+                T_STRIPBYTECOUNTS as u16,
+                TagValue::U64Slice(info.strip_byte_counts.clone()),
+            );
+        }
+    }
+    map
 }
 
 fn build_tag_map(values: &BTreeMap<u32, IfdValue>, info: &DirectoryInfo) -> IfdTagMap {

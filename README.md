@@ -24,9 +24,12 @@ Memory-safe Rust drop-in replacement for `libtiff.so.6` (`LIBTIFF_4.0`–`LIBTIF
 # Run unit & integration suite (offline workspace)
 cargo test --workspace --offline
 
-# Stage shared/static libraries, headers, pkg-config, and CMake config
+# Stage shared/static libraries, headers, pkg-config, CMake config (and optional .deb)
 # Default prefix: target/stage
-ruby tools/package.rb --prefix /path/to/stage
+ruby tools/package.rb --prefix /path/to/stage --deb
+
+# Run full repository quality gate (Ruby checks, cargo tests, packaging, ABI, codecs, downstream apps)
+ruby tools/check
 ```
 
 Staged layout under `<prefix>/`:
@@ -50,5 +53,5 @@ Verified against system `libtiff.so.6` (`4.7.2`) and third-party consumers:
 - **ABI & Packaging Parity:** [`compat/r8_package_verify.rb`](compat/r8_package_verify.rb) — `204/204` C ELF symbols (`LIBTIFF_4.*`), `2/2` C++ symbols (`LIBTIFFXX_4.0`), `5/5` header SHA-256 matches, shared/static `pkg-config`, and CMake `TIFF::TIFF` / `TIFF::CXX` builds.
 - **204-Symbol & Codec Matrix:** [`compat/r6a_api_verify.rb`](compat/r6a_api_verify.rb) and [`compat/r6b_codecs_verify.rb`](compat/r6b_codecs_verify.rb) bidirectional C-vs-Rust parity across all 20 codecs.
 - **Ecosystem `LD_PRELOAD`:** [`compat/r6c_ecosystem_verify.rb`](compat/r6c_ecosystem_verify.rb) — `libgeotiff.so.5`, `libgdal.so.39`, Qt6 `libqtiff.so`, and ImageMagick `convert` across all oracle directions.
-- **Extended C/C++ & Upstream Bug Reproducers:** [`compat/r6d_compat_verify.rb`](compat/r6d_compat_verify.rb) (Ghostscript 12 TIFF devices, `test_write_read_tags`, 8-thread concurrency) and [`compat/r6e_mr_verify.rb`](compat/r6e_mr_verify.rb) (`23` upstream `libtiff` MR/CVE reproducers, `0` replicated bugs in Rust).
-- **Security & Performance:** `48/48` CVE PoCs safe ([`log/r6b_codecs.md`](log/r6b_codecs.md)), `430,582` libFuzzer runs (`0` crashes/OOMs, [`log/r6c_hardening.md`](log/r6c_hardening.md)), and hot-path / parallel benchmarks documented in [`log/r7_performance.md`](log/r7_performance.md) and [`log/r9_parallelism.md`](log/r9_parallelism.md). Detailed milestone reports live under [`log/`](log/).
+- **Extended C/C++, Downstream Suites & Upstream Bug Reproducers:** [`compat/r6d_compat_verify.rb`](compat/r6d_compat_verify.rb) (Ghostscript 12 TIFF devices, `test_write_read_tags`, 8-thread concurrency), [`compat/r10_downstream_verify.rb`](compat/r10_downstream_verify.rb) (`tiffinfo`, `tiffcp`, `tiffset`, `tiff2rgba`, `Pillow`, `Poppler`, `ImageMagick`, `GDAL`, `GeoTIFF`, `Qt6`, `Ghostscript` in `1`-thread and `LIBTIFF_RS_THREADS=auto` modes), and [`compat/r6e_mr_verify.rb`](compat/r6e_mr_verify.rb) (`23` upstream `libtiff` MR/CVE reproducers, `0` replicated bugs in Rust).
+- **Security, Performance & Licensing:** `48/48` CVE PoCs safe ([`log/r6b_codecs.md`](log/r6b_codecs.md)), `430,582` libFuzzer runs (`0` crashes/OOMs, [`log/r6c_hardening.md`](log/r6c_hardening.md)), and hot-path / parallel benchmarks documented in [`log/r7_performance.md`](log/r7_performance.md), [`log/r9_parallelism.md`](log/r9_parallelism.md), and [`log/final_report.md`](log/final_report.md). Dual-licensed under [`LICENSE-MIT`](LICENSE-MIT) / [`LICENSE-APACHE`](LICENSE-APACHE) (with [`LICENSE-LIBTIFF`](LICENSE-LIBTIFF) for the BSD-like C headers/shims).
