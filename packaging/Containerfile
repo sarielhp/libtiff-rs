@@ -1,0 +1,21 @@
+# Container smoke-test image installing libtiff-rs_4.7.2_amd64.deb via dpkg
+# Usage (from repository root after `ruby tools/package.rb --deb`):
+#   podman build -f packaging/Containerfile -t libtiff-rs-smoke .
+#   podman run --rm libtiff-rs-smoke
+FROM debian:trixie-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gdal-bin ghostscript imagemagick poppler-utils python3-pil \
+    libgeotiff5 libgdal39 libqt6gui6t64 && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY target/libtiff-rs_4.7.2_amd64.deb /tmp/libtiff-rs_4.7.2_amd64.deb
+RUN dpkg -i --force-overwrite /tmp/libtiff-rs_4.7.2_amd64.deb && \
+    ldconfig && \
+    rm -f /tmp/libtiff-rs_4.7.2_amd64.deb
+
+CMD ["sh", "-c", "\
+  python3 -c 'import io; from PIL import Image; b=io.BytesIO(); Image.new(\"RGB\",(64,64),(10,20,30)).save(b,format=\"TIFF\",compression=\"tiff_lzw\"); b.seek(0); print(\"pillow:\", Image.open(b).size)' && \
+  magick -size 64x64 gradient:blue-red -compress Zip /tmp/t.tif && magick identify /tmp/t.tif && \
+  gdalinfo --version && gs --version && pdftoppm -v \
+"]

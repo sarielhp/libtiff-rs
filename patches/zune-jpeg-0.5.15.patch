@@ -1,0 +1,221 @@
+diff -ruN a/src/decoder.rs b/src/decoder.rs
+--- a/src/decoder.rs	2006-07-23 20:21:28.000000000 -0500
++++ b/src/decoder.rs	2026-12-06 17:03:56.504968718 -0600
+@@ -845,6 +845,15 @@
+         }
+     }
+ 
++    /// Decode raw un-upsampled subsampled YCbCr planes directly into TIFF's
++    /// packed `[Y0..Y_{hs*vs-1}, Cb, Cr]` block layout.
++    pub fn decode_raw_ycbcr_tiff_packed(
++        &mut self, width: usize, height: usize, hs: usize, vs: usize
++    ) -> Result<Vec<u8>, DecodeErrors> {
++        self.decode_headers_internal()?;
++        self.decode_mcu_ycbcr_raw_tiff_packed(width, height, hs, vs)
++    }
++
+     /// Read only headers from a jpeg image buffer
+     ///
+     /// This allows you to extract important information like
+diff -ruN a/src/mcu_prog.rs b/src/mcu_prog.rs
+--- a/src/mcu_prog.rs	2006-07-23 20:21:28.000000000 -0500
++++ b/src/mcu_prog.rs	2026-12-06 16:58:52.840315677 -0600
+@@ -502,7 +502,8 @@
+ 
+         // Size of our output image(width*height)
+         let is_hv = usize::from(self.is_interleaved);
+-        let upsampler_scratch_size = is_hv * self.components[0].width_stride;
++        let upsampler_scratch_size =
++            is_hv * self.components.iter().map(|x| x.width_stride).max().unwrap_or(0) * 8;
+         let width = usize::from(self.info.width);
+         let padded_width = calculate_padded_width(width, self.info.sample_ratio);
+ 
+diff -ruN a/src/mcu.rs b/src/mcu.rs
+--- a/src/mcu.rs	2006-07-23 20:21:28.000000000 -0500
++++ b/src/mcu.rs	2026-12-06 17:05:13.025126523 -0600
+@@ -327,11 +327,20 @@
+     pub(crate) fn finish_baseline_decoding(
+         &mut self, block: &[Vec<i16>; MAX_COMPONENTS], _mcu_width: usize, pixels: &mut [u8]
+     ) -> Result<(), DecodeErrors> {
+-        let mcu_height = self.mcu_y;
++        let mut mcu_height = self.mcu_y;
++        if self.is_interleaved
++            && self.input_colorspace.num_components() > 1
++            && self.options.jpeg_get_out_colorspace().num_components() == 1
++            && matches!(self.info.sample_ratio, SampleRatios::V | SampleRatios::HV)
++        {
++            mcu_height *= self.v_max;
++            mcu_height /= self.h_max.max(1);
++        }
+ 
+         // Size of our output image(width*height)
+         let is_hv = usize::from(self.is_interleaved);
+-        let upsampler_scratch_size = is_hv * self.components[0].width_stride;
++        let upsampler_scratch_size =
++            is_hv * self.components.iter().map(|x| x.width_stride).max().unwrap_or(0) * 8;
+         let width = usize::from(self.info.width);
+         let padded_width = calculate_padded_width(width, self.info.sample_ratio);
+ 
+@@ -376,6 +385,9 @@
+                 // where we will be reading our pixels from.
+                 let slice = &block[position][i * step..][..step];
+                 let temp_channel = &mut component.raw_coeff;
++                if step > temp_channel.len() {
++                    return Err(DecodeErrors::FormatStatic("Invalid component buffer size"));
++                }
+                 temp_channel[..step].copy_from_slice(slice);
+             }
+ 
+@@ -885,7 +897,7 @@
+                 // E.g the Y sample is not sampled but we haven't finished upsampling the last row of
+                 // the previous mcu, since we don't have the down row, so save it
+                 for component in comps.iter_mut() {
+-                    if component.sample_ratio != SampleRatios::H {
++                    if component.needed && component.sample_ratio != SampleRatios::H {
+                         // We don't care about H sampling factors, since it's copied in the workers function
+ 
+                         // copy last row to be used for the  next color conversion
+@@ -893,8 +905,13 @@
+                             * component.width_stride
+                             * component.sample_ratio.sample();
+ 
+-                        let last_bytes =
+-                            component.raw_coeff.rchunks_exact_mut(size).next().unwrap();
++                        if size == 0 || component.first_row_upsample_dest.len() != size {
++                            return Err(DecodeErrors::FormatStatic("Unsupported sampling factors"));
++                        }
++                        let Some(last_bytes) = component.raw_coeff.rchunks_exact_mut(size).next()
++                        else {
++                            return Err(DecodeErrors::FormatStatic("Unsupported sampling factors"));
++                        };
+ 
+                         component
+                             .first_row_upsample_dest
+@@ -945,6 +962,106 @@
+         *pixels_written = px;
+         Ok(())
+     }
++
++    pub(crate) fn decode_mcu_ycbcr_raw_tiff_packed(
++        &mut self, width: usize, height: usize, hs: usize, vs: usize
++    ) -> Result<Vec<u8>, DecodeErrors> {
++        setup_component_params(self)?;
++        self.check_tables()?;
++        if !self.is_interleaved
++            || self.is_progressive
++            || self.components.len() != 3
++            || usize::from(self.num_scans) != 3
++        {
++            return Err(DecodeErrors::FormatStatic(
++                "Not single-scan interleaved 3-component JPEG"
++            ));
++        }
++        if hs == 0 || vs == 0 || self.h_max != hs || self.v_max != vs {
++            return Err(DecodeErrors::FormatStatic(
++                "Subsampling mismatch for raw TIFF YCbCr"
++            ));
++        }
++        if self.components[0].horizontal_sample != hs
++            || self.components[0].vertical_sample != vs
++            || self.components[1].horizontal_sample != 1
++            || self.components[1].vertical_sample != 1
++            || self.components[2].horizontal_sample != 1
++            || self.components[2].vertical_sample != 1
++        {
++            return Err(DecodeErrors::FormatStatic(
++                "Unsupported component sampling for raw TIFF YCbCr"
++            ));
++        }
++        for comp in &mut self.components {
++            comp.needed = true;
++            comp.raw_coeff = vec![0; comp.width_stride * comp.vertical_sample * 8];
++        }
++        let blocks_hor = width.div_ceil(hs);
++        let blocks_ver = height.div_ceil(vs);
++        let block_elems = hs * vs + 2;
++        let mut out = Vec::with_capacity(blocks_hor * blocks_ver * block_elems);
++        let mut stream = BitStream::new();
++        let mut tmp = [0_i32; DCT_BLOCK];
++        let mut empty: [Vec<i16>; 4] = core::array::from_fn(|_| vec![]);
++        let y_stride = self.components[0].width_stride;
++        let cb_stride = self.components[1].width_stride;
++        let cr_stride = self.components[2].width_stride;
++
++        for mcu_row in 0..self.mcu_y {
++            let cont = self.decode_mcu_width::<false>(
++                self.mcu_x,
++                mcu_row,
++                &mut tmp,
++                &mut stream,
++                &mut empty
++            )?;
++            for by_local in 0..8usize {
++                let by = mcu_row * 8 + by_local;
++                if by >= blocks_ver {
++                    break;
++                }
++                for bx in 0..blocks_hor {
++                    for dy in 0..vs {
++                        let y_row = (by_local * vs + dy) * y_stride;
++                        for dx in 0..hs {
++                            let val = self.components[0]
++                                .raw_coeff
++                                .get(y_row + bx * hs + dx)
++                                .copied()
++                                .unwrap_or(0)
++                                .clamp(0, 255) as u8;
++                            out.push(val);
++                        }
++                    }
++                    let cb = self.components[1]
++                        .raw_coeff
++                        .get(by_local * cb_stride + bx)
++                        .copied()
++                        .unwrap_or(128)
++                        .clamp(0, 255) as u8;
++                    let cr = self.components[2]
++                        .raw_coeff
++                        .get(by_local * cr_stride + bx)
++                        .copied()
++                        .unwrap_or(128)
++                        .clamp(0, 255) as u8;
++                    out.push(cb);
++                    out.push(cr);
++                }
++            }
++            match cont {
++                McuContinuation::InterScanMarker(m) => {
++                    if !self.advance_to_next_sos(m, &mut stream)? {
++                        break;
++                    }
++                }
++                McuContinuation::Terminate => break,
++                _ => {}
++            }
++        }
++        Ok(out)
++    }
+ }
+ 
+ enum McuContinuation {
+diff -ruN a/src/worker.rs b/src/worker.rs
+--- a/src/worker.rs	2006-07-23 20:21:28.000000000 -0500
++++ b/src/worker.rs	2026-12-06 16:58:52.876315728 -0600
+@@ -242,7 +242,7 @@
+         output
+     );
+     for (pix_w, m_w) in output
+-        .chunks_exact_mut(width * 3)
++        .chunks_exact_mut(width * NUM_COMPONENTS)
+         .zip(mcu_block[3].chunks_exact(padded_width))
+     {
+         for (pix, m) in pix_w.chunks_exact_mut(NUM_COMPONENTS).zip(m_w) {
+@@ -266,7 +266,7 @@
+         .zip(mcu_block[3].chunks_exact(padded_width))
+     {
+         for ((((pix, c), m), y), k) in pix_w
+-            .chunks_exact_mut(3)
++            .chunks_exact_mut(NUM_COMPONENTS)
+             .zip(c_w)
+             .zip(m_w)
+             .zip(y_w)

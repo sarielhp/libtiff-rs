@@ -1,0 +1,24 @@
+diff -ruN a/src/decoder.rs b/src/decoder.rs
+--- a/src/decoder.rs	2006-07-23 20:21:28.000000000 -0500
++++ b/src/decoder.rs	2026-12-06 16:58:52.740315533 -0600
+@@ -273,7 +273,7 @@
+                         .next_color(a0, !color, start_of_row)
+                         .unwrap_or(self.width);
+                     let a1_i32 = b1 as i32 + delta as i32;
+-                    if a1_i32 < 0 || a1_i32 > self.width as i32 {
++                    if a1_i32 < a0 as i32 || a1_i32 > self.width as i32 {
+                         break;
+                     }
+                     let a1 = a1_i32 as u16;
+diff -ruN a/src/encoder.rs b/src/encoder.rs
+--- a/src/encoder.rs	2006-07-23 20:21:28.000000000 -0500
++++ b/src/encoder.rs	2026-12-06 16:58:52.776315585 -0600
+@@ -119,7 +119,7 @@
+                         debug!("  Horizontal({}, {}) color={color:?}", a0a1, a1a2);
+                         let bits = mode::encode(Mode::Horizontal).unwrap();
+                         writer.write(bits)?;
+-                        let c = if a0 + a1 == 0 { Color::White } else { color };
++                        let c = if a0 == 0 && a1 == 0 { Color::White } else { color };
+                         encode_color(writer, c, a0a1)?;
+                         encode_color(writer, !c, a1a2)?;
+                         a0 = a2;

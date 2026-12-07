@@ -1,0 +1,40 @@
+diff -ruN a/src/lossless/decoder/huffman.rs b/src/lossless/decoder/huffman.rs
+--- a/src/lossless/decoder/huffman.rs	2006-07-23 20:21:28.000000000 -0500
++++ b/src/lossless/decoder/huffman.rs	2026-12-06 16:58:52.700315475 -0600
+@@ -138,9 +138,13 @@
+                     if codeword & primary_table_mask != subtable_prefix {
+                         subtable_prefix = codeword & primary_table_mask;
+                         subtable_start = secondary_table.len();
++                        let new_len = subtable_start + subtable_size;
++                        if subtable_start > 4095 || new_len > 4096 {
++                            return Err(DecodingError::HuffmanError);
++                        }
+                         primary_table[subtable_prefix as usize] =
+                             ((length as u16) << 12) | subtable_start as u16;
+-                        secondary_table.resize(subtable_start + subtable_size, 0);
++                        secondary_table.resize(new_len, 0);
+                     }
+ 
+                     // Lookup the symbol.
+@@ -155,6 +159,10 @@
+ 
+                 // If there are more codes with the same subtable prefix, extend the subtable.
+                 if length < max_length && codeword & primary_table_mask == subtable_prefix {
++                    let ext_len = secondary_table.len() - subtable_start;
++                    if secondary_table.len() + ext_len > 4096 {
++                        return Err(DecodingError::HuffmanError);
++                    }
+                     secondary_table.extend_from_within(subtable_start..);
+                     primary_table[subtable_prefix as usize] =
+                         (((length + 1) as u16) << 12) | subtable_start as u16;
+@@ -163,7 +171,9 @@
+         }
+ 
+         // Ensure indexes into the secondary table fit in 12 bits.
+-        assert!(secondary_table.len() <= 4096);
++        if secondary_table.len() > 4096 {
++            return Err(DecodingError::HuffmanError);
++        }
+ 
+         Ok(Self(HuffmanTreeInner::Tree {
+             table_mask,
