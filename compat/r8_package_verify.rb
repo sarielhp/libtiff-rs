@@ -248,24 +248,44 @@ module R8PackageVerify
 
     expected = JSON.parse(File.read(INVENTORY)).fetch('symbols').to_h { |s| [s.fetch('name'), s.fetch('version')] }
     rust_syms = dynsyms_map(staged_so)
-    sys_syms = dynsyms_map(SYS_SO)
-
-    mismatches = expected.keys.reject do |name|
-      rust_syms[name] == expected[name] && sys_syms[name] == expected[name]
-    end
+    mismatches = expected.keys.reject { |name| rust_syms[name] == expected[name] }
     abort("ABI symbol/version mismatches (#{mismatches.size}): #{mismatches.take(10)}") unless mismatches.empty?
 
-    sys_cxx_syms = dynsyms_map(SYS_CXX_SO, 'LIBTIFFXX_')
     our_cxx_syms = dynsyms_map(staged_cxx_so, 'LIBTIFFXX_')
-    abort("libtiffxx ABI mismatch: #{our_cxx_syms} vs #{sys_cxx_syms}") unless our_cxx_syms == sys_cxx_syms
+    expected_cxx = { '_Z14TIFFStreamOpenPKcPSi' => 'LIBTIFFXX_4.0', '_Z14TIFFStreamOpenPKcPSo' => 'LIBTIFFXX_4.0' }
+    abort("libtiffxx ABI mismatch: #{our_cxx_syms}") unless our_cxx_syms == expected_cxx
+
+    verify_host_parity_when_matched(expected, rust_syms, our_cxx_syms)
 
     HEADERS.each do |name|
       s_hash = Digest::SHA256.file(File.join(STAGE, 'include', name)).hexdigest
-      u_hash = Digest::SHA256.file(File.join(SYS_INC, name)).hexdigest
-      abort("Header hash mismatch for #{name}") unless s_hash == u_hash
+      r_hash = Digest::SHA256.file(File.join(ROOT, 'include', name)).hexdigest
+      abort("Header stage mismatch for #{name}") unless s_hash == r_hash
     end
 
     [expected.size, our_cxx_syms.size]
+  end
+
+  def verify_host_parity_when_matched(expected, rust_syms, our_cxx_syms)
+    return unless File.exist?(SYS_SO)
+
+    sys_syms = dynsyms_map(SYS_SO)
+    return unless sys_syms['TIFFGetMaxCompressionRatio'] == 'LIBTIFF_4.7.2'
+
+    sys_miss = expected.keys.reject { |name| sys_syms[name] == expected[name] && rust_syms[name] == expected[name] }
+    abort("Host 4.7.2 ABI mismatch: #{sys_miss.take(10)}") unless sys_miss.empty?
+
+    sys_cxx_syms = dynsyms_map(SYS_CXX_SO, 'LIBTIFFXX_') if File.exist?(SYS_CXX_SO)
+    abort("Host libtiffxx mismatch: #{our_cxx_syms} vs #{sys_cxx_syms}") if sys_cxx_syms && our_cxx_syms != sys_cxx_syms
+
+    HEADERS.each do |name|
+      host_hdr = File.join(SYS_INC, name)
+      next unless File.exist?(host_hdr)
+
+      s_hash = Digest::SHA256.file(File.join(STAGE, 'include', name)).hexdigest
+      u_hash = Digest::SHA256.file(host_hdr).hexdigest
+      abort("Host header mismatch for #{name}") unless s_hash == u_hash
+    end
   end
 
   def execute

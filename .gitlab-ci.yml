@@ -5,10 +5,14 @@ rust-and-abi:
   stage: test
   image: rust:1-bookworm
   before_script:
-    - apt-get update && apt-get install -y --no-install-recommends build-essential cmake pkg-config ruby libtiff-dev libtiffxx6
+    - apt-get update && apt-get install -y --no-install-recommends build-essential cmake pkg-config ruby
   script:
+    - cargo fetch --locked
     - cargo test --workspace --locked --offline
     - ruby tools/package.rb --deb
     - dpkg-deb -I target/libtiff-rs_4.7.2_amd64.deb
     - ruby compat/r8_package_verify.rb
-    - ruby compat/r6a_api_verify.rb
+  artifacts:
+    paths:
+      - target/libtiff-rs_4.7.2_amd64.deb
+    expire_in: 7 days

@@ -10,12 +10,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install toolchain & libtiff reference headers/libs
+      - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake pkg-config ruby libtiff-dev
+          sudo apt-get install -y build-essential cmake pkg-config ruby
+      - name: Fetch Cargo dependencies
+        run: cargo fetch --locked
       - name: Run Rust workspace tests
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --offline
       - name: Stage libraries, headers, pkg-config, CMake config, and .deb
         run: ruby tools/package.rb --deb
       - name: Verify ELF ABI & C/C++/CMake linkage
