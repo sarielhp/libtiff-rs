@@ -2544,99 +2544,102 @@ pub extern "C" fn _TIFFrealloc(p: *mut c_void, size: i64) -> *mut c_void {
 // rustc's own generated anonymous version script would
 // otherwise claim the Rust-defined symbols unversioned
 // under rust-lld ("attempt to reassign symbol ...").
-core::arch::global_asm!(".symver TIFFOpen,TIFFOpen@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFOpenExt,TIFFOpenExt@@LIBTIFF_4.5");
-core::arch::global_asm!(".symver TIFFFdOpen,TIFFFdOpen@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFFdOpenExt,TIFFFdOpenExt@@LIBTIFF_4.5");
-core::arch::global_asm!(".symver TIFFClientOpen,TIFFClientOpen@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFClientOpenExt,TIFFClientOpenExt@@LIBTIFF_4.5");
-core::arch::global_asm!(".symver TIFFClose,TIFFClose@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFCleanup,TIFFCleanup@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetVersion,TIFFGetVersion@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFFileName,TIFFFileName@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSetFileName,TIFFSetFileName@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFFileno,TIFFFileno@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSetFileno,TIFFSetFileno@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFClientdata,TIFFClientdata@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSetClientdata,TIFFSetClientdata@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetMode,TIFFGetMode@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSetMode,TIFFSetMode@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetReadProc,TIFFGetReadProc@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetWriteProc,TIFFGetWriteProc@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetSeekProc,TIFFGetSeekProc@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetCloseProc,TIFFGetCloseProc@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetSizeProc,TIFFGetSizeProc@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetMapFileProc,TIFFGetMapFileProc@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetUnmapFileProc,TIFFGetUnmapFileProc@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetClientInfo,TIFFGetClientInfo@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSetClientInfo,TIFFSetClientInfo@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFAccessTagMethods,TIFFAccessTagMethods@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadDirectory,TIFFReadDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSetDirectory,TIFFSetDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSetSubDirectory,TIFFSetSubDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadEXIFDirectory,TIFFReadEXIFDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadGPSDirectory,TIFFReadGPSDirectory@@LIBTIFF_4.2");
-core::arch::global_asm!(".symver TIFFCurrentDirectory,TIFFCurrentDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFCurrentDirOffset,TIFFCurrentDirOffset@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFNumberOfDirectories,TIFFNumberOfDirectories@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFLastDirectory,TIFFLastDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFFreeDirectory,TIFFFreeDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFIsTiled,TIFFIsTiled@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFIsBigEndian,TIFFIsBigEndian@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFIsBigTIFF,TIFFIsBigTIFF@@LIBTIFF_4.4");
-core::arch::global_asm!(".symver TIFFIsByteSwapped,TIFFIsByteSwapped@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFIsMSB2LSB,TIFFIsMSB2LSB@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFIsUpSampled,TIFFIsUpSampled@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFCurrentRow,TIFFCurrentRow@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFCurrentStrip,TIFFCurrentStrip@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFCurrentTile,TIFFCurrentTile@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetTagListCount,TIFFGetTagListCount@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetTagListEntry,TIFFGetTagListEntry@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFTileRowSize,TIFFTileRowSize@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFVStripSize64,TIFFVStripSize64@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFVStripSize,TIFFVStripSize@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFVTileSize64,TIFFVTileSize64@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFVTileSize,TIFFVTileSize@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFRawStripSize64,TIFFRawStripSize64@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFRawStripSize,TIFFRawStripSize@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFNumberOfStrips,TIFFNumberOfStrips@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFNumberOfTiles,TIFFNumberOfTiles@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFComputeStrip,TIFFComputeStrip@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFComputeTile,TIFFComputeTile@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFCheckTile,TIFFCheckTile@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFDefaultStripSize,TIFFDefaultStripSize@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFDefaultTileSize,TIFFDefaultTileSize@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetStrileOffset,TIFFGetStrileOffset@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFGetStrileOffsetWithErr,TIFFGetStrileOffsetWithErr@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFGetStrileByteCount,TIFFGetStrileByteCount@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFGetStrileByteCountWithErr,TIFFGetStrileByteCountWithErr@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFReadScanline,TIFFReadScanline@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadEncodedStrip,TIFFReadEncodedStrip@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadRawStrip,TIFFReadRawStrip@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadEncodedTile,TIFFReadEncodedTile@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadRawTile,TIFFReadRawTile@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadTile,TIFFReadTile@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadBufferSetup,TIFFReadBufferSetup@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadFromUserBuffer,TIFFReadFromUserBuffer@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFRGBAImageOK,TIFFRGBAImageOK@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadRGBAImage,TIFFReadRGBAImage@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadRGBAImageOriented,TIFFReadRGBAImageOriented@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadRGBAStrip,TIFFReadRGBAStrip@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadRGBAStripExt,TIFFReadRGBAStripExt@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFReadRGBATile,TIFFReadRGBATile@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadRGBATileExt,TIFFReadRGBATileExt@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFRGBAImageBegin,TIFFRGBAImageBegin@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFRGBAImageGet,TIFFRGBAImageGet@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFRGBAImageEnd,TIFFRGBAImageEnd@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFPrintDirectory,TIFFPrintDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFScanlineSize64,TIFFScanlineSize64@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFScanlineSize,TIFFScanlineSize@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFRasterScanlineSize64,TIFFRasterScanlineSize64@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFRasterScanlineSize,TIFFRasterScanlineSize@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFStripSize64,TIFFStripSize64@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFStripSize,TIFFStripSize@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFTileSize64,TIFFTileSize64@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFTileSize,TIFFTileSize@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFTileRowSize64,TIFFTileRowSize64@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver _TIFFmalloc,_TIFFmalloc@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver _TIFFrealloc,_TIFFrealloc@@LIBTIFF_4.0");
+#[cfg(not(feature = "no-symver"))]
+core::arch::global_asm!(
+    ".symver TIFFOpen,TIFFOpen@@LIBTIFF_4.0",
+    ".symver TIFFOpenExt,TIFFOpenExt@@LIBTIFF_4.5",
+    ".symver TIFFFdOpen,TIFFFdOpen@@LIBTIFF_4.0",
+    ".symver TIFFFdOpenExt,TIFFFdOpenExt@@LIBTIFF_4.5",
+    ".symver TIFFClientOpen,TIFFClientOpen@@LIBTIFF_4.0",
+    ".symver TIFFClientOpenExt,TIFFClientOpenExt@@LIBTIFF_4.5",
+    ".symver TIFFClose,TIFFClose@@LIBTIFF_4.0",
+    ".symver TIFFCleanup,TIFFCleanup@@LIBTIFF_4.0",
+    ".symver TIFFGetVersion,TIFFGetVersion@@LIBTIFF_4.0",
+    ".symver TIFFFileName,TIFFFileName@@LIBTIFF_4.0",
+    ".symver TIFFSetFileName,TIFFSetFileName@@LIBTIFF_4.0",
+    ".symver TIFFFileno,TIFFFileno@@LIBTIFF_4.0",
+    ".symver TIFFSetFileno,TIFFSetFileno@@LIBTIFF_4.0",
+    ".symver TIFFClientdata,TIFFClientdata@@LIBTIFF_4.0",
+    ".symver TIFFSetClientdata,TIFFSetClientdata@@LIBTIFF_4.0",
+    ".symver TIFFGetMode,TIFFGetMode@@LIBTIFF_4.0",
+    ".symver TIFFSetMode,TIFFSetMode@@LIBTIFF_4.0",
+    ".symver TIFFGetReadProc,TIFFGetReadProc@@LIBTIFF_4.0",
+    ".symver TIFFGetWriteProc,TIFFGetWriteProc@@LIBTIFF_4.0",
+    ".symver TIFFGetSeekProc,TIFFGetSeekProc@@LIBTIFF_4.0",
+    ".symver TIFFGetCloseProc,TIFFGetCloseProc@@LIBTIFF_4.0",
+    ".symver TIFFGetSizeProc,TIFFGetSizeProc@@LIBTIFF_4.0",
+    ".symver TIFFGetMapFileProc,TIFFGetMapFileProc@@LIBTIFF_4.0",
+    ".symver TIFFGetUnmapFileProc,TIFFGetUnmapFileProc@@LIBTIFF_4.0",
+    ".symver TIFFGetClientInfo,TIFFGetClientInfo@@LIBTIFF_4.0",
+    ".symver TIFFSetClientInfo,TIFFSetClientInfo@@LIBTIFF_4.0",
+    ".symver TIFFAccessTagMethods,TIFFAccessTagMethods@@LIBTIFF_4.0",
+    ".symver TIFFReadDirectory,TIFFReadDirectory@@LIBTIFF_4.0",
+    ".symver TIFFSetDirectory,TIFFSetDirectory@@LIBTIFF_4.0",
+    ".symver TIFFSetSubDirectory,TIFFSetSubDirectory@@LIBTIFF_4.0",
+    ".symver TIFFReadEXIFDirectory,TIFFReadEXIFDirectory@@LIBTIFF_4.0",
+    ".symver TIFFReadGPSDirectory,TIFFReadGPSDirectory@@LIBTIFF_4.2",
+    ".symver TIFFCurrentDirectory,TIFFCurrentDirectory@@LIBTIFF_4.0",
+    ".symver TIFFCurrentDirOffset,TIFFCurrentDirOffset@@LIBTIFF_4.0",
+    ".symver TIFFNumberOfDirectories,TIFFNumberOfDirectories@@LIBTIFF_4.0",
+    ".symver TIFFLastDirectory,TIFFLastDirectory@@LIBTIFF_4.0",
+    ".symver TIFFFreeDirectory,TIFFFreeDirectory@@LIBTIFF_4.0",
+    ".symver TIFFIsTiled,TIFFIsTiled@@LIBTIFF_4.0",
+    ".symver TIFFIsBigEndian,TIFFIsBigEndian@@LIBTIFF_4.0",
+    ".symver TIFFIsBigTIFF,TIFFIsBigTIFF@@LIBTIFF_4.4",
+    ".symver TIFFIsByteSwapped,TIFFIsByteSwapped@@LIBTIFF_4.0",
+    ".symver TIFFIsMSB2LSB,TIFFIsMSB2LSB@@LIBTIFF_4.0",
+    ".symver TIFFIsUpSampled,TIFFIsUpSampled@@LIBTIFF_4.0",
+    ".symver TIFFCurrentRow,TIFFCurrentRow@@LIBTIFF_4.0",
+    ".symver TIFFCurrentStrip,TIFFCurrentStrip@@LIBTIFF_4.0",
+    ".symver TIFFCurrentTile,TIFFCurrentTile@@LIBTIFF_4.0",
+    ".symver TIFFGetTagListCount,TIFFGetTagListCount@@LIBTIFF_4.0",
+    ".symver TIFFGetTagListEntry,TIFFGetTagListEntry@@LIBTIFF_4.0",
+    ".symver TIFFTileRowSize,TIFFTileRowSize@@LIBTIFF_4.0",
+    ".symver TIFFVStripSize64,TIFFVStripSize64@@LIBTIFF_4.0",
+    ".symver TIFFVStripSize,TIFFVStripSize@@LIBTIFF_4.0",
+    ".symver TIFFVTileSize64,TIFFVTileSize64@@LIBTIFF_4.0",
+    ".symver TIFFVTileSize,TIFFVTileSize@@LIBTIFF_4.0",
+    ".symver TIFFRawStripSize64,TIFFRawStripSize64@@LIBTIFF_4.0",
+    ".symver TIFFRawStripSize,TIFFRawStripSize@@LIBTIFF_4.0",
+    ".symver TIFFNumberOfStrips,TIFFNumberOfStrips@@LIBTIFF_4.0",
+    ".symver TIFFNumberOfTiles,TIFFNumberOfTiles@@LIBTIFF_4.0",
+    ".symver TIFFComputeStrip,TIFFComputeStrip@@LIBTIFF_4.0",
+    ".symver TIFFComputeTile,TIFFComputeTile@@LIBTIFF_4.0",
+    ".symver TIFFCheckTile,TIFFCheckTile@@LIBTIFF_4.0",
+    ".symver TIFFDefaultStripSize,TIFFDefaultStripSize@@LIBTIFF_4.0",
+    ".symver TIFFDefaultTileSize,TIFFDefaultTileSize@@LIBTIFF_4.0",
+    ".symver TIFFGetStrileOffset,TIFFGetStrileOffset@@LIBTIFF_4.1",
+    ".symver TIFFGetStrileOffsetWithErr,TIFFGetStrileOffsetWithErr@@LIBTIFF_4.1",
+    ".symver TIFFGetStrileByteCount,TIFFGetStrileByteCount@@LIBTIFF_4.1",
+    ".symver TIFFGetStrileByteCountWithErr,TIFFGetStrileByteCountWithErr@@LIBTIFF_4.1",
+    ".symver TIFFReadScanline,TIFFReadScanline@@LIBTIFF_4.0",
+    ".symver TIFFReadEncodedStrip,TIFFReadEncodedStrip@@LIBTIFF_4.0",
+    ".symver TIFFReadRawStrip,TIFFReadRawStrip@@LIBTIFF_4.0",
+    ".symver TIFFReadEncodedTile,TIFFReadEncodedTile@@LIBTIFF_4.0",
+    ".symver TIFFReadRawTile,TIFFReadRawTile@@LIBTIFF_4.0",
+    ".symver TIFFReadTile,TIFFReadTile@@LIBTIFF_4.0",
+    ".symver TIFFReadBufferSetup,TIFFReadBufferSetup@@LIBTIFF_4.0",
+    ".symver TIFFReadFromUserBuffer,TIFFReadFromUserBuffer@@LIBTIFF_4.1",
+    ".symver TIFFRGBAImageOK,TIFFRGBAImageOK@@LIBTIFF_4.0",
+    ".symver TIFFReadRGBAImage,TIFFReadRGBAImage@@LIBTIFF_4.0",
+    ".symver TIFFReadRGBAImageOriented,TIFFReadRGBAImageOriented@@LIBTIFF_4.0",
+    ".symver TIFFReadRGBAStrip,TIFFReadRGBAStrip@@LIBTIFF_4.0",
+    ".symver TIFFReadRGBAStripExt,TIFFReadRGBAStripExt@@LIBTIFF_4.1",
+    ".symver TIFFReadRGBATile,TIFFReadRGBATile@@LIBTIFF_4.0",
+    ".symver TIFFReadRGBATileExt,TIFFReadRGBATileExt@@LIBTIFF_4.1",
+    ".symver TIFFRGBAImageBegin,TIFFRGBAImageBegin@@LIBTIFF_4.0",
+    ".symver TIFFRGBAImageGet,TIFFRGBAImageGet@@LIBTIFF_4.0",
+    ".symver TIFFRGBAImageEnd,TIFFRGBAImageEnd@@LIBTIFF_4.0",
+    ".symver TIFFPrintDirectory,TIFFPrintDirectory@@LIBTIFF_4.0",
+    ".symver TIFFScanlineSize64,TIFFScanlineSize64@@LIBTIFF_4.0",
+    ".symver TIFFScanlineSize,TIFFScanlineSize@@LIBTIFF_4.0",
+    ".symver TIFFRasterScanlineSize64,TIFFRasterScanlineSize64@@LIBTIFF_4.0",
+    ".symver TIFFRasterScanlineSize,TIFFRasterScanlineSize@@LIBTIFF_4.0",
+    ".symver TIFFStripSize64,TIFFStripSize64@@LIBTIFF_4.0",
+    ".symver TIFFStripSize,TIFFStripSize@@LIBTIFF_4.0",
+    ".symver TIFFTileSize64,TIFFTileSize64@@LIBTIFF_4.0",
+    ".symver TIFFTileSize,TIFFTileSize@@LIBTIFF_4.0",
+    ".symver TIFFTileRowSize64,TIFFTileRowSize64@@LIBTIFF_4.0",
+    ".symver _TIFFmalloc,_TIFFmalloc@@LIBTIFF_4.0",
+    ".symver _TIFFrealloc,_TIFFrealloc@@LIBTIFF_4.0",
+);

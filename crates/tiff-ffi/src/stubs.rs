@@ -678,29 +678,32 @@ pub extern "C" fn _TIFFRewriteField(
 // rustc's own generated anonymous version script would
 // otherwise claim the Rust-defined symbols unversioned
 // under rust-lld ("attempt to reassign symbol ...").
-core::arch::global_asm!(".symver TIFFCreateCustomDirectory,TIFFCreateCustomDirectory@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFCreateEXIFDirectory,TIFFCreateEXIFDirectory@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFCreateGPSDirectory,TIFFCreateGPSDirectory@@LIBTIFF_4.2");
-core::arch::global_asm!(".symver TIFFWriteCustomDirectory,TIFFWriteCustomDirectory@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFWriteDirectory,TIFFWriteDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFWriteBufferSetup,TIFFWriteBufferSetup@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFWriteCheck,TIFFWriteCheck@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSetupStrips,TIFFSetupStrips@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFUnsetField,TIFFUnsetField@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSetCompressionScheme,TIFFSetCompressionScheme@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFSetWriteOffset,TIFFSetWriteOffset@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFWriteScanline,TIFFWriteScanline@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFWriteEncodedStrip,TIFFWriteEncodedStrip@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFWriteRawStrip,TIFFWriteRawStrip@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFWriteEncodedTile,TIFFWriteEncodedTile@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFWriteRawTile,TIFFWriteRawTile@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFWriteTile,TIFFWriteTile@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver _TIFFRewriteField,_TIFFRewriteField@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFCheckpointDirectory,TIFFCheckpointDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFCreateDirectory,TIFFCreateDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFFlush,TIFFFlush@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFFlushData,TIFFFlushData@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFRewriteDirectory,TIFFRewriteDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFUnlinkDirectory,TIFFUnlinkDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFDeferStrileArrayWriting,TIFFDeferStrileArrayWriting@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFForceStrileArrayWriting,TIFFForceStrileArrayWriting@@LIBTIFF_4.1");
+#[cfg(not(feature = "no-symver"))]
+core::arch::global_asm!(
+    ".symver TIFFCreateCustomDirectory,TIFFCreateCustomDirectory@@LIBTIFF_4.1",
+    ".symver TIFFCreateEXIFDirectory,TIFFCreateEXIFDirectory@@LIBTIFF_4.1",
+    ".symver TIFFCreateGPSDirectory,TIFFCreateGPSDirectory@@LIBTIFF_4.2",
+    ".symver TIFFWriteCustomDirectory,TIFFWriteCustomDirectory@@LIBTIFF_4.1",
+    ".symver TIFFWriteDirectory,TIFFWriteDirectory@@LIBTIFF_4.0",
+    ".symver TIFFWriteBufferSetup,TIFFWriteBufferSetup@@LIBTIFF_4.0",
+    ".symver TIFFWriteCheck,TIFFWriteCheck@@LIBTIFF_4.0",
+    ".symver TIFFSetupStrips,TIFFSetupStrips@@LIBTIFF_4.0",
+    ".symver TIFFUnsetField,TIFFUnsetField@@LIBTIFF_4.0",
+    ".symver TIFFSetCompressionScheme,TIFFSetCompressionScheme@@LIBTIFF_4.1",
+    ".symver TIFFSetWriteOffset,TIFFSetWriteOffset@@LIBTIFF_4.0",
+    ".symver TIFFWriteScanline,TIFFWriteScanline@@LIBTIFF_4.0",
+    ".symver TIFFWriteEncodedStrip,TIFFWriteEncodedStrip@@LIBTIFF_4.0",
+    ".symver TIFFWriteRawStrip,TIFFWriteRawStrip@@LIBTIFF_4.0",
+    ".symver TIFFWriteEncodedTile,TIFFWriteEncodedTile@@LIBTIFF_4.0",
+    ".symver TIFFWriteRawTile,TIFFWriteRawTile@@LIBTIFF_4.0",
+    ".symver TIFFWriteTile,TIFFWriteTile@@LIBTIFF_4.0",
+    ".symver _TIFFRewriteField,_TIFFRewriteField@@LIBTIFF_4.1",
+    ".symver TIFFCheckpointDirectory,TIFFCheckpointDirectory@@LIBTIFF_4.0",
+    ".symver TIFFCreateDirectory,TIFFCreateDirectory@@LIBTIFF_4.0",
+    ".symver TIFFFlush,TIFFFlush@@LIBTIFF_4.0",
+    ".symver TIFFFlushData,TIFFFlushData@@LIBTIFF_4.0",
+    ".symver TIFFRewriteDirectory,TIFFRewriteDirectory@@LIBTIFF_4.0",
+    ".symver TIFFUnlinkDirectory,TIFFUnlinkDirectory@@LIBTIFF_4.0",
+    ".symver TIFFDeferStrileArrayWriting,TIFFDeferStrileArrayWriting@@LIBTIFF_4.1",
+    ".symver TIFFForceStrileArrayWriting,TIFFForceStrileArrayWriting@@LIBTIFF_4.1",
+);

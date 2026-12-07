@@ -916,40 +916,43 @@ pub extern "C" fn _TIFFCheckRealloc(
 // rustc's own generated anonymous version script would
 // otherwise claim the Rust-defined symbols unversioned
 // under rust-lld ("attempt to reassign symbol ...").
-core::arch::global_asm!(".symver TIFFYCbCrToRGBInit,TIFFYCbCrToRGBInit@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFYCbCrtoRGB,TIFFYCbCrtoRGB@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFCIELabToRGBInit,TIFFCIELabToRGBInit@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFCIELabToXYZ,TIFFCIELabToXYZ@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFXYZToRGB,TIFFXYZToRGB@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSwabShort,TIFFSwabShort@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSwabLong,TIFFSwabLong@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSwabLong8,TIFFSwabLong8@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSwabFloat,TIFFSwabFloat@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSwabDouble,TIFFSwabDouble@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSwabArrayOfShort,TIFFSwabArrayOfShort@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSwabArrayOfLong,TIFFSwabArrayOfLong@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSwabArrayOfLong8,TIFFSwabArrayOfLong8@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSwabArrayOfFloat,TIFFSwabArrayOfFloat@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSwabArrayOfDouble,TIFFSwabArrayOfDouble@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSwabArrayOfTriples,TIFFSwabArrayOfTriples@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetBitRevTable,TIFFGetBitRevTable@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReverseBits,TIFFReverseBits@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver _TIFFfree,_TIFFfree@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver _TIFFmemset,_TIFFmemset@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver _TIFFmemcpy,_TIFFmemcpy@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver _TIFFmemcmp,_TIFFmemcmp@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver _TIFFMultiply32,_TIFFMultiply32@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver _TIFFMultiply64,_TIFFMultiply64@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver _TIFFAdd64,_TIFFAdd64@@LIBTIFF_4.7.2");
-core::arch::global_asm!(".symver _TIFFAddSSize,_TIFFAddSSize@@LIBTIFF_4.7.2");
-core::arch::global_asm!(".symver _TIFFCastUInt64ToSSize,_TIFFCastUInt64ToSSize@@LIBTIFF_4.7.2");
-core::arch::global_asm!(".symver _TIFFCastUInt64ToUInt32,_TIFFCastUInt64ToUInt32@@LIBTIFF_4.7.2");
-core::arch::global_asm!(".symver _TIFFComputeRowSize64,_TIFFComputeRowSize64@@LIBTIFF_4.7.2");
-core::arch::global_asm!(".symver _TIFFComputeRowOffset,_TIFFComputeRowOffset@@LIBTIFF_4.7.2");
-core::arch::global_asm!(".symver _TIFFComputeBitOffset,_TIFFComputeBitOffset@@LIBTIFF_4.7.2");
-core::arch::global_asm!(".symver _TIFFClampDoubleToUInt32,_TIFFClampDoubleToUInt32@@LIBTIFF_4.5");
-core::arch::global_asm!(".symver _TIFFCheckMalloc,_TIFFCheckMalloc@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver _TIFFCheckRealloc,_TIFFCheckRealloc@@LIBTIFF_4.1");
+#[cfg(not(feature = "no-symver"))]
+core::arch::global_asm!(
+    ".symver TIFFYCbCrToRGBInit,TIFFYCbCrToRGBInit@@LIBTIFF_4.0",
+    ".symver TIFFYCbCrtoRGB,TIFFYCbCrtoRGB@@LIBTIFF_4.0",
+    ".symver TIFFCIELabToRGBInit,TIFFCIELabToRGBInit@@LIBTIFF_4.0",
+    ".symver TIFFCIELabToXYZ,TIFFCIELabToXYZ@@LIBTIFF_4.0",
+    ".symver TIFFXYZToRGB,TIFFXYZToRGB@@LIBTIFF_4.0",
+    ".symver TIFFSwabShort,TIFFSwabShort@@LIBTIFF_4.0",
+    ".symver TIFFSwabLong,TIFFSwabLong@@LIBTIFF_4.0",
+    ".symver TIFFSwabLong8,TIFFSwabLong8@@LIBTIFF_4.0",
+    ".symver TIFFSwabFloat,TIFFSwabFloat@@LIBTIFF_4.0",
+    ".symver TIFFSwabDouble,TIFFSwabDouble@@LIBTIFF_4.0",
+    ".symver TIFFSwabArrayOfShort,TIFFSwabArrayOfShort@@LIBTIFF_4.0",
+    ".symver TIFFSwabArrayOfLong,TIFFSwabArrayOfLong@@LIBTIFF_4.0",
+    ".symver TIFFSwabArrayOfLong8,TIFFSwabArrayOfLong8@@LIBTIFF_4.0",
+    ".symver TIFFSwabArrayOfFloat,TIFFSwabArrayOfFloat@@LIBTIFF_4.0",
+    ".symver TIFFSwabArrayOfDouble,TIFFSwabArrayOfDouble@@LIBTIFF_4.0",
+    ".symver TIFFSwabArrayOfTriples,TIFFSwabArrayOfTriples@@LIBTIFF_4.0",
+    ".symver TIFFGetBitRevTable,TIFFGetBitRevTable@@LIBTIFF_4.0",
+    ".symver TIFFReverseBits,TIFFReverseBits@@LIBTIFF_4.0",
+    ".symver _TIFFfree,_TIFFfree@@LIBTIFF_4.0",
+    ".symver _TIFFmemset,_TIFFmemset@@LIBTIFF_4.0",
+    ".symver _TIFFmemcpy,_TIFFmemcpy@@LIBTIFF_4.0",
+    ".symver _TIFFmemcmp,_TIFFmemcmp@@LIBTIFF_4.0",
+    ".symver _TIFFMultiply32,_TIFFMultiply32@@LIBTIFF_4.1",
+    ".symver _TIFFMultiply64,_TIFFMultiply64@@LIBTIFF_4.1",
+    ".symver _TIFFAdd64,_TIFFAdd64@@LIBTIFF_4.7.2",
+    ".symver _TIFFAddSSize,_TIFFAddSSize@@LIBTIFF_4.7.2",
+    ".symver _TIFFCastUInt64ToSSize,_TIFFCastUInt64ToSSize@@LIBTIFF_4.7.2",
+    ".symver _TIFFCastUInt64ToUInt32,_TIFFCastUInt64ToUInt32@@LIBTIFF_4.7.2",
+    ".symver _TIFFComputeRowSize64,_TIFFComputeRowSize64@@LIBTIFF_4.7.2",
+    ".symver _TIFFComputeRowOffset,_TIFFComputeRowOffset@@LIBTIFF_4.7.2",
+    ".symver _TIFFComputeBitOffset,_TIFFComputeBitOffset@@LIBTIFF_4.7.2",
+    ".symver _TIFFClampDoubleToUInt32,_TIFFClampDoubleToUInt32@@LIBTIFF_4.5",
+    ".symver _TIFFCheckMalloc,_TIFFCheckMalloc@@LIBTIFF_4.1",
+    ".symver _TIFFCheckRealloc,_TIFFCheckRealloc@@LIBTIFF_4.1",
+);
 
 #[cfg(test)]
 mod tests {

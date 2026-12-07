@@ -474,15 +474,18 @@ pub extern "C" fn TIFFSetTagExtender(
 // rustc's own generated anonymous version script would
 // otherwise claim the Rust-defined symbols unversioned
 // under rust-lld ("attempt to reassign symbol ...").
-core::arch::global_asm!(".symver TIFFSetErrorHandler,TIFFSetErrorHandler@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSetErrorHandlerExt,TIFFSetErrorHandlerExt@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSetWarningHandler,TIFFSetWarningHandler@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFSetWarningHandlerExt,TIFFSetWarningHandlerExt@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFOpenOptionsAlloc,TIFFOpenOptionsAlloc@@LIBTIFF_4.5");
-core::arch::global_asm!(".symver TIFFOpenOptionsFree,TIFFOpenOptionsFree@@LIBTIFF_4.5");
-core::arch::global_asm!(".symver TIFFOpenOptionsSetMaxSingleMemAlloc,TIFFOpenOptionsSetMaxSingleMemAlloc@@LIBTIFF_4.5");
-core::arch::global_asm!(".symver TIFFOpenOptionsSetMaxCumulatedMemAlloc,TIFFOpenOptionsSetMaxCumulatedMemAlloc@@LIBTIFF_4.6.1");
-core::arch::global_asm!(".symver TIFFOpenOptionsSetWarnAboutUnknownTags,TIFFOpenOptionsSetWarnAboutUnknownTags@@LIBTIFF_4.7.1");
-core::arch::global_asm!(".symver TIFFOpenOptionsSetErrorHandlerExtR,TIFFOpenOptionsSetErrorHandlerExtR@@LIBTIFF_4.5");
-core::arch::global_asm!(".symver TIFFOpenOptionsSetWarningHandlerExtR,TIFFOpenOptionsSetWarningHandlerExtR@@LIBTIFF_4.5");
-core::arch::global_asm!(".symver TIFFSetTagExtender,TIFFSetTagExtender@@LIBTIFF_4.0");
+#[cfg(not(feature = "no-symver"))]
+core::arch::global_asm!(
+    ".symver TIFFSetErrorHandler,TIFFSetErrorHandler@@LIBTIFF_4.0",
+    ".symver TIFFSetErrorHandlerExt,TIFFSetErrorHandlerExt@@LIBTIFF_4.0",
+    ".symver TIFFSetWarningHandler,TIFFSetWarningHandler@@LIBTIFF_4.0",
+    ".symver TIFFSetWarningHandlerExt,TIFFSetWarningHandlerExt@@LIBTIFF_4.0",
+    ".symver TIFFOpenOptionsAlloc,TIFFOpenOptionsAlloc@@LIBTIFF_4.5",
+    ".symver TIFFOpenOptionsFree,TIFFOpenOptionsFree@@LIBTIFF_4.5",
+    ".symver TIFFOpenOptionsSetMaxSingleMemAlloc,TIFFOpenOptionsSetMaxSingleMemAlloc@@LIBTIFF_4.5",
+    ".symver TIFFOpenOptionsSetMaxCumulatedMemAlloc,TIFFOpenOptionsSetMaxCumulatedMemAlloc@@LIBTIFF_4.6.1",
+    ".symver TIFFOpenOptionsSetWarnAboutUnknownTags,TIFFOpenOptionsSetWarnAboutUnknownTags@@LIBTIFF_4.7.1",
+    ".symver TIFFOpenOptionsSetErrorHandlerExtR,TIFFOpenOptionsSetErrorHandlerExtR@@LIBTIFF_4.5",
+    ".symver TIFFOpenOptionsSetWarningHandlerExtR,TIFFOpenOptionsSetWarningHandlerExtR@@LIBTIFF_4.5",
+    ".symver TIFFSetTagExtender,TIFFSetTagExtender@@LIBTIFF_4.0",
+);

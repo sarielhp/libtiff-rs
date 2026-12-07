@@ -822,26 +822,29 @@ pub extern "C" fn TIFFGetMaxCompressionRatio(tif: *mut TiffHandle) -> u64 {
 // rustc's own generated anonymous version script would
 // otherwise claim the Rust-defined symbols unversioned
 // under rust-lld ("attempt to reassign symbol ...").
-core::arch::global_asm!(".symver TIFFFindField,TIFFFindField@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFFieldWithTag,TIFFFieldWithTag@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFFieldWithName,TIFFFieldWithName@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFFieldTag,TIFFFieldTag@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFFieldName,TIFFFieldName@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFFieldDataType,TIFFFieldDataType@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFFieldPassCount,TIFFFieldPassCount@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFFieldReadCount,TIFFFieldReadCount@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFFieldWriteCount,TIFFFieldWriteCount@@LIBTIFF_4.1");
-core::arch::global_asm!(".symver TIFFFieldIsAnonymous,TIFFFieldIsAnonymous@@LIBTIFF_4.4");
-core::arch::global_asm!(".symver TIFFFieldSetGetSize,TIFFFieldSetGetSize@@LIBTIFF_4.4");
-core::arch::global_asm!(".symver TIFFFieldSetGetCountSize,TIFFFieldSetGetCountSize@@LIBTIFF_4.4");
-core::arch::global_asm!(".symver TIFFDataWidth,TIFFDataWidth@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFReadCustomDirectory,TIFFReadCustomDirectory@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver _TIFFGetExifFields,_TIFFGetExifFields@@LIBTIFF_4.2");
-core::arch::global_asm!(".symver _TIFFGetGpsFields,_TIFFGetGpsFields@@LIBTIFF_4.2");
-core::arch::global_asm!(".symver TIFFMergeFieldInfo,TIFFMergeFieldInfo@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFFindCODEC,TIFFFindCODEC@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFIsCODECConfigured,TIFFIsCODECConfigured@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetConfiguredCODECs,TIFFGetConfiguredCODECs@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFRegisterCODEC,TIFFRegisterCODEC@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFUnRegisterCODEC,TIFFUnRegisterCODEC@@LIBTIFF_4.0");
-core::arch::global_asm!(".symver TIFFGetMaxCompressionRatio,TIFFGetMaxCompressionRatio@@LIBTIFF_4.7.2");
+#[cfg(not(feature = "no-symver"))]
+core::arch::global_asm!(
+    ".symver TIFFFindField,TIFFFindField@@LIBTIFF_4.0",
+    ".symver TIFFFieldWithTag,TIFFFieldWithTag@@LIBTIFF_4.0",
+    ".symver TIFFFieldWithName,TIFFFieldWithName@@LIBTIFF_4.0",
+    ".symver TIFFFieldTag,TIFFFieldTag@@LIBTIFF_4.1",
+    ".symver TIFFFieldName,TIFFFieldName@@LIBTIFF_4.1",
+    ".symver TIFFFieldDataType,TIFFFieldDataType@@LIBTIFF_4.1",
+    ".symver TIFFFieldPassCount,TIFFFieldPassCount@@LIBTIFF_4.1",
+    ".symver TIFFFieldReadCount,TIFFFieldReadCount@@LIBTIFF_4.1",
+    ".symver TIFFFieldWriteCount,TIFFFieldWriteCount@@LIBTIFF_4.1",
+    ".symver TIFFFieldIsAnonymous,TIFFFieldIsAnonymous@@LIBTIFF_4.4",
+    ".symver TIFFFieldSetGetSize,TIFFFieldSetGetSize@@LIBTIFF_4.4",
+    ".symver TIFFFieldSetGetCountSize,TIFFFieldSetGetCountSize@@LIBTIFF_4.4",
+    ".symver TIFFDataWidth,TIFFDataWidth@@LIBTIFF_4.0",
+    ".symver TIFFReadCustomDirectory,TIFFReadCustomDirectory@@LIBTIFF_4.0",
+    ".symver _TIFFGetExifFields,_TIFFGetExifFields@@LIBTIFF_4.2",
+    ".symver _TIFFGetGpsFields,_TIFFGetGpsFields@@LIBTIFF_4.2",
+    ".symver TIFFMergeFieldInfo,TIFFMergeFieldInfo@@LIBTIFF_4.0",
+    ".symver TIFFFindCODEC,TIFFFindCODEC@@LIBTIFF_4.0",
+    ".symver TIFFIsCODECConfigured,TIFFIsCODECConfigured@@LIBTIFF_4.0",
+    ".symver TIFFGetConfiguredCODECs,TIFFGetConfiguredCODECs@@LIBTIFF_4.0",
+    ".symver TIFFRegisterCODEC,TIFFRegisterCODEC@@LIBTIFF_4.0",
+    ".symver TIFFUnRegisterCODEC,TIFFUnRegisterCODEC@@LIBTIFF_4.0",
+    ".symver TIFFGetMaxCompressionRatio,TIFFGetMaxCompressionRatio@@LIBTIFF_4.7.2",
+);

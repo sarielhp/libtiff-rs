@@ -1,0 +1,197 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'digest'
+require 'fileutils'
+require 'json'
+require 'open3'
+
+module R8PackageVerify
+  ROOT = File.expand_path('..', __dir__).freeze
+  STAGE = '/tmp/sariel/libtiff/pkg_stage' # tmp-exempt: project scratch staging prefix
+  WORK = '/tmp/sariel/libtiff/pkg_verify' # tmp-exempt: project scratch test directory
+  SYS_INC = '/usr/include/x86_64-linux-gnu'
+  SYS_SO = '/usr/lib/x86_64-linux-gnu/libtiff.so.6'
+  INVENTORY = File.join(ROOT, 'compat/r0_abi_inventory.json').freeze
+  HEADERS = %w[tiff.h tiffio.h tiffvers.h tiffconf.h].freeze
+
+  CMAKE_APP_LISTS = <<~CMAKE
+    cmake_minimum_required(VERSION 3.16)
+    project(r8_cmake_consumer C)
+    find_package(TIFF CONFIG REQUIRED)
+    add_executable(cmake_consumer consumer.c)
+    target_link_libraries(cmake_consumer PRIVATE TIFF::TIFF)
+  CMAKE
+
+  CMAKE_APP_C = <<~'C'
+    #include <stdio.h>
+    #include <string.h>
+    #include "tiffio.h"
+    int main(int argc, char** argv) {
+      if (argc < 2) return 2;
+      const char* ver = TIFFGetVersion();
+      if (!ver || !strstr(ver, "4.7.2")) return 3;
+      TIFF* w = TIFFOpen(argv[1], "w");
+      if (!w) return 4;
+      TIFFSetField(w, TIFFTAG_IMAGEWIDTH, 8);
+      TIFFSetField(w, TIFFTAG_IMAGELENGTH, 4);
+      TIFFSetField(w, TIFFTAG_SAMPLESPERPIXEL, 1);
+      TIFFSetField(w, TIFFTAG_BITSPERSAMPLE, 8);
+      TIFFSetField(w, TIFFTAG_COMPRESSION, COMPRESSION_LZW);
+      TIFFSetField(w, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_MINISBLACK);
+      unsigned char row[8] = {10, 20, 30, 40, 50, 60, 70, 80};
+      for (uint32_t y = 0; y < 4; y++) {
+        if (TIFFWriteScanline(w, row, y, 0) != 1) return 5;
+      }
+      TIFFClose(w);
+      TIFF* r = TIFFOpen(argv[1], "r");
+      if (!r) return 6;
+      unsigned char out[8] = {0};
+      if (TIFFReadScanline(r, out, 2, 0) != 1) return 7;
+      TIFFClose(r);
+      if (memcmp(row, out, 8) != 0) return 8;
+      printf("cmake_ok version_ok=true\n");
+      return 0;
+    }
+  C
+
+  CPP_CONSUMER = <<~'CPP'
+    #include <cstdio>
+    #include <cstring>
+    #include "tiffio.h"
+    int main() {
+      const char* ver = TIFFGetVersion();
+      if (!ver || !std::strstr(ver, "LIBTIFF")) return 2;
+      std::printf("cpp_ok\n");
+      return 0;
+    }
+  CPP
+
+  module_function
+
+  def run!(cmd, env: {}, chdir: WORK)
+    out, err, st = Open3.capture3(env, *cmd, chdir: chdir)
+    return [out, err] if st.success?
+
+    abort("Command failed (#{cmd.join(' ')}):\nSTDOUT:\n#{out}\nSTDERR:\n#{err}")
+  end
+
+  def pkg_flags(extra = [])
+    env = { 'PKG_CONFIG_PATH' => File.join(STAGE, 'lib/pkgconfig') }
+    out, = run!(['pkg-config', *extra, '--cflags', '--libs', 'libtiff-4'], env: env)
+    out.split
+  end
+
+  def dynsyms_map(so_path)
+    out, = run!(['readelf', '--dyn-syms', '-W', so_path])
+    syms = {}
+    out.each_line do |line|
+      parts = line.strip.split(/\s+/)
+      next unless parts.size >= 8 && parts[3] == 'FUNC' && parts[6] != 'UND'
+
+      name, ver = parts[7].split('@@', 2)
+      next unless ver&.start_with?('LIBTIFF_')
+
+      syms[name] = ver
+    end
+    syms
+  end
+
+  def verify_shared_pkgconfig
+    flags = pkg_flags
+    lib_dir = File.join(STAGE, 'lib')
+    bin204 = File.join(WORK, 'sym204_dyn')
+    run!(['gcc', '-O2', File.join(ROOT, 'compat/r6_204_symbols.c'),
+          *flags, "-Wl,-rpath,#{lib_dir}", '-o', bin204])
+    ldd_out, = run!(['ldd', bin204])
+    abort("Dynamic binary resolved wrong libtiff:\n#{ldd_out}") unless ldd_out.include?(File.join(lib_dir, 'libtiff.so.6'))
+
+    out, = run!([bin204])
+    abort("Unexpected sym204 output: #{out}") unless out.include?('F:tag_matrix=LibTiffR6')
+
+    bin_codecs = File.join(WORK, 'codecs_dyn')
+    run!(['gcc', '-O2', File.join(ROOT, 'compat/r6b_codecs_oracle.c'),
+          *flags, "-Wl,-rpath,#{lib_dir}", '-lm', '-o', bin_codecs])
+    run!([bin_codecs, 'query', WORK, 'rust'])
+    run!([bin_codecs, 'write', WORK, 'rust'])
+    run!([bin_codecs, 'verify', WORK, 'rust'])
+
+    cpp_src = File.join(WORK, 'cpp_consumer.cpp')
+    cpp_bin = File.join(WORK, 'cpp_consumer')
+    File.write(cpp_src, CPP_CONSUMER)
+    run!(['g++', '-O2', cpp_src, *flags, "-Wl,-rpath,#{lib_dir}", '-o', cpp_bin])
+    cpp_out, = run!([cpp_bin])
+    abort("C++ consumer failed: #{cpp_out}") unless cpp_out.include?('cpp_ok')
+  end
+
+  def verify_static_pkgconfig
+    flags = pkg_flags(['--static'])
+    mt_bin = File.join(WORK, 'mt_edge_static')
+    edge_bin = File.join(WORK, 'edge_static')
+
+    run!(['gcc', '-O2', '-static', File.join(ROOT, 'compat/r6d_mt_edge.c'), *flags, '-o', mt_bin])
+    dyn_out, = run!(['readelf', '-d', mt_bin])
+    abort("Static binary unexpectedly has dynamic section:\n#{dyn_out}") unless dyn_out.include?('no dynamic section')
+
+    mt_out, = run!([mt_bin, WORK])
+    abort("Static mt_edge failed:\n#{mt_out}") unless mt_out.include?('DEFAULTS_PLANAR_HASH=e92ef975')
+
+    run!(['gcc', '-O2', '-static', File.join(ROOT, 'compat/r6d_edge_oracle.c'), *flags, '-o', edge_bin])
+    edge_out, = run!([edge_bin, WORK])
+    abort("Static edge_oracle failed:\n#{edge_out}") unless edge_out.include?('GEOM def_rps=')
+  end
+
+  def verify_cmake_consumer
+    src_dir = File.join(WORK, 'cmake_src')
+    bld_dir = File.join(WORK, 'cmake_bld')
+    FileUtils.rm_rf([src_dir, bld_dir])
+    FileUtils.mkdir_p(src_dir)
+    File.write(File.join(src_dir, 'CMakeLists.txt'), CMAKE_APP_LISTS)
+    File.write(File.join(src_dir, 'consumer.c'), CMAKE_APP_C)
+
+    run!(['cmake', '-S', src_dir, '-B', bld_dir, "-DCMAKE_PREFIX_PATH=#{STAGE}"])
+    run!(['cmake', '--build', bld_dir])
+    bin = File.join(bld_dir, 'cmake_consumer')
+    ldd_out, = run!(['ldd', bin])
+    abort("CMake binary resolved wrong libtiff:\n#{ldd_out}") unless ldd_out.include?(File.join(STAGE, 'lib/libtiff.so.6'))
+
+    out, = run!([bin, File.join(WORK, 'cmake_test.tif')])
+    abort("CMake consumer output invalid: #{out}") unless out.include?('cmake_ok version_ok=true')
+  end
+
+  def verify_elf_and_headers
+    staged_so = File.join(STAGE, 'lib/libtiff.so.6')
+    dyn_out, = run!(['readelf', '-d', staged_so])
+    abort("SONAME mismatch:\n#{dyn_out}") unless dyn_out.include?('Library soname: [libtiff.so.6]')
+
+    expected = JSON.parse(File.read(INVENTORY)).fetch('symbols').to_h { |s| [s.fetch('name'), s.fetch('version')] }
+    rust_syms = dynsyms_map(staged_so)
+    sys_syms = dynsyms_map(SYS_SO)
+
+    mismatches = expected.keys.reject do |name|
+      rust_syms[name] == expected[name] && sys_syms[name] == expected[name]
+    end
+    abort("ABI symbol/version mismatches (#{mismatches.size}): #{mismatches.take(10)}") unless mismatches.empty?
+
+    HEADERS.each do |name|
+      s_hash = Digest::SHA256.file(File.join(STAGE, 'include', name)).hexdigest
+      u_hash = Digest::SHA256.file(File.join(SYS_INC, name)).hexdigest
+      abort("Header hash mismatch for #{name}") unless s_hash == u_hash
+    end
+
+    expected.size
+  end
+
+  def execute
+    FileUtils.rm_rf([STAGE, WORK])
+    FileUtils.mkdir_p(WORK)
+    run!(['ruby', File.join(ROOT, 'tools/package.rb'), '--prefix', STAGE], chdir: ROOT)
+    verify_shared_pkgconfig
+    verify_static_pkgconfig
+    verify_cmake_consumer
+    sym_count = verify_elf_and_headers
+    puts "R8_PACKAGE_VERIFY_OK symbols=#{sym_count}/#{sym_count} headers=#{HEADERS.size}/#{HEADERS.size} shared=ok static=ok cmake=ok"
+  end
+end
+
+R8PackageVerify.execute

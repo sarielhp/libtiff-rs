@@ -7,6 +7,9 @@ edition = "2021"
 name = "tiff"
 crate-type = ["cdylib", "staticlib"]
 
+[features]
+no-symver = []
+
 [dependencies]
 tiff-core = { path = "../tiff-core" }
 libc = "0.2"
