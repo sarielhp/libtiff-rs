@@ -1995,8 +1995,10 @@ impl<R: Read + Seek> TiffDocument<R> {
                         }
                         let expect_eol = compression == 3;
                         let word_align = compression == 32771;
-                        let byte_align =
-                            compression == 2 || word_align || (options_bits & 0x4 != 0);
+                        // GROUP3OPT_FILLBITS (0x4) pads *before* EOL so EOL ends on a
+                        // byte boundary; `skip_eol` consumes those leading fill zeros.
+                        // Post-row byte/word alignment applies only to EOL-free RLE modes.
+                        let byte_align = compression == 2 || word_align;
                         decode_modified_huffman(
                             &raw,
                             chunk_w * u32::from(spp_chunk),
@@ -3106,7 +3108,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             return Ok(());
         }
         if self.write_state.as_ref().is_some_and(|s| s.dirty) {
-            self.write_dir_inner(false, true)?;
+            self.write_dir_inner(false, true, true)?;
         } else {
             self.flush_data()?;
         }
@@ -3135,8 +3137,15 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
         Ok(())
     }
 
-    fn write_dir_inner(&mut self, advance_dir: bool, allow_in_place: bool) -> CoreResult<()> {
-        self.flush_data()?;
+    fn write_dir_inner(
+        &mut self,
+        advance_dir: bool,
+        allow_in_place: bool,
+        flush_pending: bool,
+    ) -> CoreResult<()> {
+        if flush_pending {
+            self.flush_data()?;
+        }
         if self.info.width > 0 && self.info.height > 0 {
             let _ = self.setup_strips();
         }
@@ -3170,7 +3179,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
 
     /// Write or rewrite the current directory without advancing (`TIFFRewriteDirectory`).
     pub fn rewrite_directory(&mut self) -> CoreResult<()> {
-        self.write_dir_inner(false, false)
+        self.write_dir_inner(false, false, true)
     }
 
     /// Update a field (including strile arrays) and persist via `rewrite_directory` (`_TIFFRewriteField`).
@@ -3192,7 +3201,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
         state.tags.insert(tag, value);
         state.dirty = true;
         self.sync_write_snapshot();
-        self.write_dir_inner(false, true)
+        self.write_dir_inner(false, true, true)
     }
 
     /// Serialize the current directory IFD and advance to a new empty directory
@@ -3217,12 +3226,12 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             self.sync_write_snapshot();
             return Ok(());
         }
-        self.write_dir_inner(true, true)
+        self.write_dir_inner(true, true, true)
     }
 
     /// Write current directory without discarding tags (`TIFFCheckpointDirectory`).
     pub fn checkpoint_directory(&mut self) -> CoreResult<()> {
-        self.write_dir_inner(false, true)
+        self.write_dir_inner(false, true, false)
     }
 
     /// Clear active directory fields and prepare a new empty directory (`TIFFCreateDirectory`).
@@ -3302,7 +3311,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             state.deferred_striles = false;
             state.dirty = true;
         }
-        self.write_dir_inner(false, true)
+        self.write_dir_inner(false, true, true)
     }
 
     fn flush_dirty_write_dir_for_switch(&mut self) -> CoreResult<()> {

@@ -374,3 +374,67 @@ fn set_directory_rw_skips_uncommitted_empty_new_directory() {
     assert_eq!(rdoc.number_of_directories().unwrap(), 1);
     assert_eq!(rdoc.info().width, 4);
 }
+
+#[test]
+fn checkpoint_mid_strip_preserves_buffered_rows() {
+    let mut cursor = Cursor::new(Vec::<u8>::new());
+    {
+        let mut doc = TiffDocument::open_write(&mut cursor, "w").unwrap();
+        doc.set_field(256, TagValue::U32(8)).unwrap();
+        doc.set_field(257, TagValue::U32(6)).unwrap();
+        doc.set_field(258, TagValue::U16(8)).unwrap();
+        doc.set_field(277, TagValue::U16(1)).unwrap();
+        doc.set_field(262, TagValue::U16(1)).unwrap();
+        doc.set_field(259, TagValue::U16(5)).unwrap(); // LZW
+        doc.set_field(278, TagValue::U32(4)).unwrap();
+
+        for y in 0..5u32 {
+            let row = vec![(y as u8) + 10; 8];
+            doc.write_scanline(&row, y, 0).unwrap();
+            if y == 4 {
+                doc.checkpoint_directory().unwrap();
+            }
+        }
+        doc.write_scanline(&[15u8; 8], 5, 0).unwrap();
+        doc.write_directory().unwrap();
+        doc.finish_write().unwrap();
+    }
+
+    let bytes = cursor.into_inner();
+    let mut rdoc = TiffDocument::open(Cursor::new(bytes)).unwrap();
+    let mut row = vec![0u8; 8];
+    for y in 0..6u32 {
+        rdoc.read_scanline(&mut row, y, 0).unwrap();
+        assert_eq!(row, vec![(y as u8) + 10; 8], "row {y} mismatch");
+    }
+}
+
+#[test]
+fn fax3_fillbits_scanline_roundtrip() {
+    let mut cursor = Cursor::new(Vec::<u8>::new());
+    let expected: Vec<Vec<u8>> = (0..5u8).map(|r| vec![0xA0 ^ (r * 0x11), 0x55 ^ r]).collect();
+    {
+        let mut doc = TiffDocument::open_write(&mut cursor, "w").unwrap();
+        doc.set_field(256, TagValue::U32(13)).unwrap();
+        doc.set_field(257, TagValue::U32(5)).unwrap();
+        doc.set_field(258, TagValue::U16(1)).unwrap();
+        doc.set_field(277, TagValue::U16(1)).unwrap();
+        doc.set_field(262, TagValue::U16(0)).unwrap();
+        doc.set_field(259, TagValue::U16(3)).unwrap();
+        doc.set_field(292, TagValue::U32(4)).unwrap(); // GROUP3OPT_FILLBITS
+        doc.set_field(278, TagValue::U32(5)).unwrap();
+        for (y, row) in expected.iter().enumerate() {
+            doc.write_scanline(row, y as u32, 0).unwrap();
+        }
+        doc.finish_write().unwrap();
+    }
+    let bytes = cursor.into_inner();
+    let mut rdoc = TiffDocument::open(Cursor::new(bytes)).unwrap();
+    let mut got = vec![0u8; 2];
+    for (y, exp) in expected.iter().enumerate() {
+        rdoc.read_scanline(&mut got, y as u32, 0).unwrap();
+        // Low 3 bits of byte 1 are unused padding for width=13.
+        assert_eq!(got[0], exp[0], "byte 0 mismatch row {y}");
+        assert_eq!(got[1] & 0xF8, exp[1] & 0xF8, "byte 1 mismatch row {y}");
+    }
+}

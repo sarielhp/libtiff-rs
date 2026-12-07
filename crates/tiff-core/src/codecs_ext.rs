@@ -14,7 +14,6 @@
 
 use crate::error::{CoreResult, TiffCoreError};
 use fax34::BitReader as _;
-use fax34::BitWriter as _;
 use fax34::Bits;
 
 /// Build lookup tables indexed by run length for the Modified Huffman
@@ -312,14 +311,17 @@ pub fn encode_ccitt_rlew(raw: &[u8], width: u32, height: u32, bps: u16) -> CoreR
 // CCITT Group 3 1-D (TIFF Compression=3, GROUP3OPTIONS=0)
 // ---------------------------------------------------------------------------
 
-/// Encode raw 1-bit samples as TIFF Compression=3 (CCITT Group 3,
-/// 1-D Modified Huffman, `GROUP3OPTIONS=0`).
-///
-/// A 12-bit EOL precedes every scanline's 1-D Modified Huffman runs
-/// (starting with a white run; 0 = white, 1 = black); the bitstream is
-/// continuous across scanlines with no fill bits. `raw` rows are
-/// packed MSB-first with `ceil(width / 8)` bytes per row.
-pub fn encode_fax3(raw: &[u8], width: u32, height: u32, bps: u16) -> CoreResult<Vec<u8>> {
+/// Encode raw 1-bit samples as TIFF Compression=3 (CCITT Group 3, 1-D
+/// Modified Huffman) with EOL markers before each scanline and optional
+/// pre-EOL byte fill bits (`T4Options & 4`). `raw` rows are packed MSB-first
+/// with `ceil(width / 8)` bytes per row.
+pub fn encode_fax3_with_options(
+    raw: &[u8],
+    width: u32,
+    height: u32,
+    bps: u16,
+    fill_bits: bool,
+) -> CoreResult<Vec<u8>> {
     if bps != 1 {
         return Err(TiffCoreError::InvalidArgument(format!(
             "encode_fax3: bits_per_sample must be 1, got {bps}"
@@ -335,34 +337,33 @@ pub fn encode_fax3(raw: &[u8], width: u32, height: u32, bps: u16) -> CoreResult<
     }
 
     let (white_table, black_table) = mh_tables();
-    let mut writer = fax34::VecWriter::new();
-    {
-        let mut write = |bits: Bits| -> CoreResult<()> {
-            // `VecWriter` writes to an in-memory buffer and is
-            // infallible (`Result<_, Infallible>`).
-            let _ = writer.write(bits);
-            Ok(())
-        };
-        for row_idx in 0..height {
-            write(fax34::maps::EOL)?;
-            let row = &raw[row_idx as usize * row_bytes..(row_idx as usize + 1) * row_bytes];
-            let mut is_white = true;
-            for run in scanline_runs(row, width) {
-                if is_white {
-                    write_mh_run(run, &white_table, &mut write)?;
-                } else {
-                    write_mh_run(run, &black_table, &mut write)?;
-                }
-                is_white = !is_white;
-            }
+    let mut writer = ByteAlignedWriter::new();
+    for row_idx in 0..height {
+        write_fax3_eol_bits(&mut writer, fill_bits, None);
+        let row = &raw[row_idx as usize * row_bytes..(row_idx as usize + 1) * row_bytes];
+        let mut is_white = true;
+        for run in scanline_runs(row, width) {
+            let tbl = if is_white { &white_table } else { &black_table };
+            write_mh_run(run, tbl, &mut |bits| {
+                writer.write_bits(bits);
+                Ok(())
+            })?;
+            is_white = !is_white;
         }
     }
     // One terminating EOL after the final scanline, so that a decoder
     // knows where the last line ends (each preceding EOL ends the
     // previous line). libtiff's Group-3 strip decoder stops after the
     // expected number of rows, so this marker is inert there.
-    let _ = writer.write(fax34::maps::EOL);
+    write_fax3_eol_bits(&mut writer, fill_bits, None);
     Ok(writer.finish())
+}
+
+/// Encode a CCITT Group 3 1-D (Modified Huffman, Compression=3) strip/tile
+/// continuous across scanlines with no fill bits. `raw` rows are
+/// packed MSB-first with `ceil(width / 8)` bytes per row.
+pub fn encode_fax3(raw: &[u8], width: u32, height: u32, bps: u16) -> CoreResult<Vec<u8>> {
+    encode_fax3_with_options(raw, width, height, bps, false)
 }
 
 fn row_transitions(row: &[u8], width: u32) -> Vec<u16> {
@@ -394,7 +395,7 @@ fn mr_find_b1_b2(ref_tr: &[u16], w16: u16, a0: u16, a0_black: bool, sor: bool) -
     (w16, w16)
 }
 
-fn write_fax3_eol(writer: &mut ByteAlignedWriter, fill_bits: bool, tag_bit: u16) {
+fn write_fax3_eol_bits(writer: &mut ByteAlignedWriter, fill_bits: bool, tag_bit: Option<u16>) {
     if fill_bits {
         let need = (8 - ((usize::from(writer.filled) + 12) % 8)) % 8;
         if need > 0 {
@@ -402,7 +403,13 @@ fn write_fax3_eol(writer: &mut ByteAlignedWriter, fill_bits: bool, tag_bit: u16)
         }
     }
     writer.write_bits(fax34::maps::EOL);
-    writer.write_bits(Bits { data: tag_bit, len: 1 });
+    if let Some(bit) = tag_bit {
+        writer.write_bits(Bits { data: bit, len: 1 });
+    }
+}
+
+fn write_fax3_eol(writer: &mut ByteAlignedWriter, fill_bits: bool, tag_bit: u16) {
+    write_fax3_eol_bits(writer, fill_bits, Some(tag_bit));
 }
 
 fn encode_2d_mr_line(
@@ -1846,6 +1853,20 @@ mod tests {
         assert!(encode_fax3(&raw, 13, 2, 2).is_err());
         assert!(encode_fax3(&raw[..3], 13, 2, 1).is_err());
         assert!(encode_fax3(&[0u8; 5], 13, 2, 1).is_err());
+    }
+
+    #[test]
+    fn fax3_fillbits_roundtrip_aligns_eols_to_byte_boundary() {
+        let raw = pack_bit_rows(&[
+            "0000000000000",
+            "1010101010101",
+            "1111111111111",
+            "0101010101010",
+        ]);
+        let enc = encode_fax3_with_options(&raw, 13, 4, 1, true).unwrap();
+        // Leading padded EOL ends on byte boundary: 4 zero fill bits + 12-bit 0x001 = 0x00 0x01.
+        assert_eq!(&enc[..2], &[0x00, 0x01]);
+        assert_eq!(decode_fax3_test(&enc, 13, 4), raw);
     }
 
     // ----- Thunderscan (Compression=32809) --------------------------------

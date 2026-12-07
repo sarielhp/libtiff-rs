@@ -527,7 +527,13 @@ pub(crate) fn encode_chunk(
                     info.group3_options & 0x4 != 0,
                 )?
             } else {
-                crate::codecs_ext::encode_fax3(&work, width_bits, chunk_h, bps)?
+                crate::codecs_ext::encode_fax3_with_options(
+                    &work,
+                    width_bits,
+                    chunk_h,
+                    bps,
+                    info.group3_options & 0x4 != 0,
+                )?
             }
         }
         32766 => crate::codecs_more::encode_next(&work, chunk_w, chunk_h, bps)?,
@@ -1424,12 +1430,9 @@ fn ensure_mandatory_tags(
         tags.remove(&278);
         tags.remove(&279);
     } else {
-        let rps = if info.rows_per_strip == u32::MAX {
-            info.height.max(1)
-        } else {
-            info.rows_per_strip
-        };
-        tags.entry(278).or_insert(TagValue::U32(rps));
+        if info.rows_per_strip != u32::MAX {
+            tags.entry(278).or_insert(TagValue::U32(info.rows_per_strip));
+        }
         let (offs, cnts) = if defer_dummy {
             (Vec::new(), Vec::new())
         } else {

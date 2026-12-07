@@ -1099,6 +1099,33 @@ pub extern "C" fn tiff_ffi_set_field_value(
             handle.doc.set_jpeg_color_mode(mode as i32);
             return 1;
         }
+        if tag == 333 {
+            if input_ref.ptr1.is_null() || input_ref.count == 0 {
+                crate::handlers::emit_error(
+                    tif,
+                    "TIFFSetField",
+                    "Invalid InkNames value; no null at given buffer end location",
+                );
+                return 0;
+            }
+            let raw = slice_from_raw_opt::<u8>(input_ref.ptr1, input_ref.count as usize);
+            if raw.last() != Some(&0) {
+                crate::handlers::emit_error(
+                    tif,
+                    "TIFFSetField",
+                    &format!(
+                        "Invalid InkNames value; no null at given buffer end location {}",
+                        input_ref.count
+                    ),
+                );
+                return 0;
+            }
+            let n_inks = raw.iter().filter(|&&b| b == 0).count().min(usize::from(u16::MAX)) as u16;
+            if n_inks == 0 {
+                return 0;
+            }
+            let _ = handle.doc.set_field(334, TagValue::U16(n_inks));
+        }
         match handle.doc.set_field(tag, val) {
             Ok(()) => {
                 // C TIFFTAG_MATTEING=1 implies ExtraSamples=[ASSOCALPHA] if unset.
