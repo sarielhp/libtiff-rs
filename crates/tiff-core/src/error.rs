@@ -125,6 +125,11 @@ pub struct OpenOptions {
     pub warn_about_unknown_tags: bool,
     /// Defer unknown-tag warnings during initial open until a tag extender runs.
     pub defer_initial_unknown_tag_warnings: bool,
+    /// Optional thread limit for multi-chunk RGBA operations:
+    /// `None` defers to `LIBTIFF_RS_THREADS` (defaulting to `1` single-threaded),
+    /// `Some(1)` forces single-threaded execution, `Some(0)` auto-detects CPUs,
+    /// and `Some(n)` caps worker threads at `n`.
+    pub max_threads: Option<usize>,
     /// Optional error diagnostic hook `(module, message)`.
     pub error_handler: Option<DiagnosticHandler>,
     /// Optional warning diagnostic hook `(module, message)`.
@@ -138,6 +143,7 @@ impl Default for OpenOptions {
             max_cumulated_mem_alloc: 1024 * 1024 * 1024,
             warn_about_unknown_tags: true,
             defer_initial_unknown_tag_warnings: false,
+            max_threads: None,
             error_handler: None,
             warning_handler: None,
         }
@@ -166,6 +172,59 @@ impl OpenOptions {
     pub fn with_warn_about_unknown_tags(mut self, value: bool) -> Self {
         self.warn_about_unknown_tags = value;
         self
+    }
+
+    /// Builder-style setter for `max_threads` (`0` = auto, `1` = single-threaded).
+    pub fn with_max_threads(mut self, value: usize) -> Self {
+        self.max_threads = Some(value);
+        self
+    }
+
+    /// Imperative setter for `max_threads` (`0` = auto, `1` = single-threaded).
+    pub fn set_max_threads(&mut self, value: usize) -> &mut Self {
+        self.max_threads = Some(value);
+        self
+    }
+
+    /// Parse a thread limit setting (`"auto"` / `"0"`, `"1"` / `"off"`, or positive integer).
+    pub fn parse_thread_setting(raw: &str) -> Option<usize> {
+        let s = raw.trim();
+        if s.eq_ignore_ascii_case("auto")
+            || s.eq_ignore_ascii_case("true")
+            || s.eq_ignore_ascii_case("yes")
+            || s.eq_ignore_ascii_case("on")
+            || s == "0"
+        {
+            return Some(0);
+        }
+        if s.is_empty()
+            || s.eq_ignore_ascii_case("off")
+            || s.eq_ignore_ascii_case("false")
+            || s.eq_ignore_ascii_case("no")
+        {
+            return Some(1);
+        }
+        s.parse::<usize>().ok().map(|n| if n == 0 { 0 } else { n.min(64) })
+    }
+
+    /// Resolve effective worker thread count (`1` when unset so C callers
+    /// never encounter unexpected background threads by default).
+    pub fn effective_threads(&self) -> usize {
+        let requested = self.max_threads.unwrap_or_else(|| {
+            std::env::var("LIBTIFF_RS_THREADS")
+                .ok()
+                .as_deref()
+                .and_then(Self::parse_thread_setting)
+                .unwrap_or(1)
+        });
+        if requested == 0 {
+            std::thread::available_parallelism()
+                .map(|p| p.get())
+                .unwrap_or(1)
+                .clamp(1, 16)
+        } else {
+            requested.clamp(1, 64)
+        }
     }
 
     /// Whether a single allocation of `size` bytes is within limits.
@@ -230,6 +289,7 @@ impl fmt::Debug for OpenOptions {
             .field("max_single_mem_alloc", &self.max_single_mem_alloc)
             .field("max_cumulated_mem_alloc", &self.max_cumulated_mem_alloc)
             .field("warn_about_unknown_tags", &self.warn_about_unknown_tags)
+            .field("max_threads", &self.max_threads)
             .field("error_handler", &self.error_handler.is_some())
             .field("warning_handler", &self.warning_handler.is_some())
             .finish()
@@ -255,10 +315,17 @@ mod tests {
         let opts = OpenOptions::new()
             .with_max_single_mem_alloc(10)
             .with_max_cumulated_mem_alloc(20)
-            .with_warn_about_unknown_tags(false);
+            .with_warn_about_unknown_tags(false)
+            .with_max_threads(4);
         assert_eq!(opts.max_single_mem_alloc, 10);
         assert_eq!(opts.max_cumulated_mem_alloc, 20);
         assert!(!opts.warn_about_unknown_tags);
+        assert_eq!(opts.effective_threads(), 4);
+        assert_eq!(OpenOptions::parse_thread_setting("auto"), Some(0));
+        assert_eq!(OpenOptions::parse_thread_setting("off"), Some(1));
+        assert_eq!(OpenOptions::parse_thread_setting("8"), Some(8));
+        assert!(OpenOptions::new().with_max_threads(0).effective_threads() >= 1);
+        assert_eq!(OpenOptions::new().with_max_threads(1).effective_threads(), 1);
     }
 
     #[test]

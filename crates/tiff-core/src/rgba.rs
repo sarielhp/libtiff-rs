@@ -17,8 +17,10 @@
 //! between the file's orientation corner and the requested corner.
 
 use std::io::{Read, Seek};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 
-use crate::decode::{unpack_packed_ycbcr, ChunkMode, TiffDocument};
+use crate::decode::{decode_chunk_with_spec, unpack_packed_ycbcr, ChunkMode, TiffDocument};
 use crate::error::{CoreResult, TiffCoreError};
 
 /// `ORIENTATION_TOPLEFT`.
@@ -809,6 +811,286 @@ pub fn read_rgba_image_oriented<R: Read + Seek>(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
+fn write_chunk_samples(
+    ctx: &Ctx,
+    geom: &ChunkGeom,
+    chunk: &[u64],
+    x0: u32,
+    y0: u32,
+    win: RgbaWindow,
+    stop_on_error: bool,
+    out: &mut [u32],
+) -> CoreResult<()> {
+    let spp = geom.spp_chunk.max(1);
+    let x_end = win.col0.saturating_add(win.rwmin);
+    let y_end = win.row0.saturating_add(win.rhmin);
+    let y_base = win.rh - win.rhmin;
+    let cy_start = win.row0.saturating_sub(y0);
+    let cy_end = geom.chunk_h.min(y_end.saturating_sub(y0));
+    let cx_start = win.col0.saturating_sub(x0);
+    let cx_end = geom.chunk_w.min(x_end.saturating_sub(x0));
+    for cy in cy_start..cy_end {
+        let rel_y = (y0 + cy) - win.row0;
+        let oy = if win.flip_v { win.rh - 1 - rel_y } else { y_base + rel_y };
+        for cx in cx_start..cx_end {
+            let rel_x = (x0 + cx) - win.col0;
+            let ox = if win.flip_h { win.rwmin - 1 - rel_x } else { rel_x };
+            let base = (cy * geom.chunk_w + cx) as usize * spp;
+            match convert_pixel(ctx, &chunk[base..base + spp]) {
+                Ok(v) => out[(oy * win.rw + ox) as usize] = v,
+                Err(e) => {
+                    if stop_on_error {
+                        return Err(e);
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+enum DecodedRgbaChunk {
+    Bytes(Vec<u8>),
+    Samples(Vec<u64>),
+}
+
+struct ParallelChunkJob {
+    idx: u32,
+    x0: u32,
+    y0: u32,
+    geom: ChunkGeom,
+    expected_usize: usize,
+    doc_packed_ycbcr: bool,
+    raw: Mutex<Vec<u8>>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_parallel_decode_batch(
+    spec: &crate::decode::ChunkDecodeSpec<'_>,
+    info: &crate::decode::DirectoryInfo,
+    jobs: &[ParallelChunkJob],
+    need_samples: bool,
+    packed_ycbcr_non_jpeg: bool,
+    bps: u16,
+    threads: usize,
+) -> Vec<CoreResult<DecodedRgbaChunk>> {
+    let n = jobs.len();
+    let results: Vec<Mutex<Option<CoreResult<DecodedRgbaChunk>>>> =
+        (0..n).map(|_| Mutex::new(None)).collect();
+    let next = AtomicUsize::new(0);
+    let workers = threads.min(n).max(1);
+
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| {
+                let mut zlib = flate2::Decompress::new(true);
+                loop {
+                    let slot = next.fetch_add(1, Ordering::Relaxed);
+                    if slot >= n {
+                        break;
+                    }
+                    let job = &jobs[slot];
+                    let raw = {
+                        let mut guard = job.raw.lock().unwrap_or_else(|e| e.into_inner());
+                        std::mem::take(&mut *guard)
+                    };
+                    let res = decode_chunk_with_spec(
+                        spec,
+                        &mut zlib,
+                        raw,
+                        job.idx,
+                        job.geom.chunk_w,
+                        job.geom.chunk_h,
+                        job.geom.spp_chunk as u16,
+                        job.expected_usize,
+                        job.doc_packed_ycbcr,
+                        ChunkMode::RgbaSamples,
+                    )
+                    .and_then(|mut data| {
+                        if packed_ycbcr_non_jpeg {
+                            if bps != 8 {
+                                return Err(TiffCoreError::Decode(
+                                    "packed YCbCr RGBA requires 8-bit samples".to_string(),
+                                ));
+                            }
+                            data = unpack_packed_ycbcr(
+                                &data,
+                                job.geom.chunk_w,
+                                job.geom.chunk_h,
+                                info.ycbcr_subsampling[0],
+                                info.ycbcr_subsampling[1],
+                            );
+                        }
+                        if need_samples {
+                            extract_samples(
+                                &data,
+                                job.geom.chunk_w,
+                                job.geom.chunk_h,
+                                job.geom.spp_chunk.max(1),
+                                bps,
+                            )
+                            .map(DecodedRgbaChunk::Samples)
+                        } else {
+                            Ok(DecodedRgbaChunk::Bytes(data))
+                        }
+                    });
+                    *results[slot].lock().unwrap_or_else(|e| e.into_inner()) = Some(res);
+                }
+            });
+        }
+    });
+
+    results
+        .into_iter()
+        .map(|slot| {
+            slot.into_inner()
+                .unwrap_or_else(|e| e.into_inner())
+                .expect("every job slot must be populated")
+        })
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn flush_parallel_batch<R: Read + Seek>(
+    doc: &TiffDocument<R>,
+    ctx: &Ctx,
+    info: &crate::decode::DirectoryInfo,
+    jobs: &[ParallelChunkJob],
+    uint_fast8: bool,
+    uint_sub8: bool,
+    bps: u16,
+    win: RgbaWindow,
+    stop_on_error: bool,
+    threads: usize,
+    out: &mut [u32],
+) -> CoreResult<()> {
+    if jobs.is_empty() {
+        return Ok(());
+    }
+    let need_samples = !uint_fast8 && !uint_sub8;
+    let packed_ycbcr_non_jpeg = info.photometric == Some(6)
+        && info.samples_per_pixel == 3
+        && info.ycbcr_subsampling != [1, 1]
+        && info.ycbcr_subsampling[0] != 0
+        && info.ycbcr_subsampling[1] != 0
+        && info.compression != 7;
+    let decoded = {
+        let spec = doc.chunk_decode_spec();
+        run_parallel_decode_batch(spec_ref(&spec), info, jobs, need_samples, packed_ycbcr_non_jpeg, bps, threads)
+    };
+    for (job, res) in jobs.iter().zip(decoded) {
+        let payload = match res {
+            Ok(p) => p,
+            Err(e) => {
+                if stop_on_error {
+                    return Err(e);
+                }
+                continue;
+            }
+        };
+        match payload {
+            DecodedRgbaChunk::Bytes(bytes) => {
+                if uint_fast8 {
+                    write_chunk_u8(ctx, info, &job.geom, &bytes, job.x0, job.y0, win, stop_on_error, out)?;
+                } else {
+                    write_chunk_sub8(ctx, &job.geom, bps, &bytes, job.x0, job.y0, win, stop_on_error, out)?;
+                }
+            }
+            DecodedRgbaChunk::Samples(samples) => {
+                write_chunk_samples(ctx, &job.geom, &samples, job.x0, job.y0, win, stop_on_error, out)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[inline]
+fn spec_ref<'a>(s: &'a crate::decode::ChunkDecodeSpec<'a>) -> &'a crate::decode::ChunkDecodeSpec<'a> {
+    s
+}
+
+#[allow(clippy::too_many_arguments)]
+fn read_rgba_contig_streaming_parallel<R: Read + Seek>(
+    doc: &mut TiffDocument<R>,
+    ctx: &Ctx,
+    info: &crate::decode::DirectoryInfo,
+    out: &mut [u32],
+    win: RgbaWindow,
+    stop_on_error: bool,
+    threads: usize,
+) -> CoreResult<()> {
+    let is_tile = info.is_tiled;
+    let nchunks = if is_tile { info.tile_offsets.len() } else { info.strip_offsets.len() };
+    let eff = info.effective_rows_per_strip();
+    let tiles_across = if info.tile_width > 0 { info.width.div_ceil(info.tile_width) } else { 1 };
+    let bps = info.bits_per_sample_scalar();
+    let packed_ycbcr = info.photometric == Some(6)
+        && info.samples_per_pixel == 3
+        && info.ycbcr_subsampling != [1, 1]
+        && info.ycbcr_subsampling[0] != 0
+        && info.ycbcr_subsampling[1] != 0;
+    let uint_fast8 = bps == 8 && info.sample_format_scalar() == 1 && (!packed_ycbcr || info.compression == 7);
+    let uint_sub8 = matches!(bps, 1 | 2 | 4) && info.sample_format_scalar() == 1 && !packed_ycbcr;
+
+    let x_end = win.col0.saturating_add(win.rwmin);
+    let y_end = win.row0.saturating_add(win.rhmin);
+    let batch_cap = (threads * 4).clamp(8, 64);
+    const MAX_BATCH_RAW: usize = 32 * 1024 * 1024;
+
+    let mut jobs: Vec<ParallelChunkJob> = Vec::with_capacity(batch_cap);
+    let mut batch_raw_bytes = 0usize;
+
+    for idx in 0..nchunks as u32 {
+        let geom = chunk_geom(doc, idx, is_tile)?;
+        let (x0, y0) = if is_tile {
+            let tx = idx % tiles_across.max(1);
+            let ty = idx / tiles_across.max(1);
+            (tx.saturating_mul(info.tile_width), ty.saturating_mul(info.tile_length))
+        } else {
+            (0, idx.saturating_mul(eff))
+        };
+        if x0.saturating_add(geom.chunk_w) <= win.col0
+            || x0 >= x_end
+            || y0.saturating_add(geom.chunk_h) <= win.row0
+            || y0 >= y_end
+        {
+            continue;
+        }
+        let (_cw, _ch, _spp_c, expected, doc_packed_ycbcr) = doc.prepare_chunk_params(idx, is_tile)?;
+        let expected_usize = usize::try_from(expected)
+            .map_err(|_| TiffCoreError::LimitsExceeded("chunk too large".to_string()))?;
+        doc.check_alloc(expected)?;
+        let raw = match doc.read_raw_chunk_vec(idx, is_tile) {
+            Ok(r) => r,
+            Err(e) => {
+                if stop_on_error {
+                    flush_parallel_batch(doc, ctx, info, &jobs, uint_fast8, uint_sub8, bps, win, true, threads, out)?;
+                    return Err(e);
+                }
+                continue;
+            }
+        };
+        batch_raw_bytes = batch_raw_bytes.saturating_add(raw.len());
+        jobs.push(ParallelChunkJob {
+            idx,
+            x0,
+            y0,
+            geom,
+            expected_usize,
+            doc_packed_ycbcr,
+            raw: Mutex::new(raw),
+        });
+        if jobs.len() >= batch_cap || batch_raw_bytes >= MAX_BATCH_RAW {
+            flush_parallel_batch(doc, ctx, info, &jobs, uint_fast8, uint_sub8, bps, win, stop_on_error, threads, out)?;
+            jobs.clear();
+            batch_raw_bytes = 0;
+        }
+    }
+
+    flush_parallel_batch(doc, ctx, info, &jobs, uint_fast8, uint_sub8, bps, win, stop_on_error, threads, out)
+}
+
 fn read_rgba_contig_streaming<R: Read + Seek>(
     doc: &mut TiffDocument<R>,
     ctx: &Ctx,
@@ -823,6 +1105,16 @@ fn read_rgba_contig_streaming<R: Read + Seek>(
     } else {
         info.strip_offsets.len()
     };
+    let threads = doc.effective_threads();
+    if threads > 1
+        && nchunks >= 4
+        && info.compression != 1
+        && u64::from(win.rwmin).saturating_mul(u64::from(win.rhmin)) >= 64 * 1024
+    {
+        return read_rgba_contig_streaming_parallel(
+            doc, ctx, info, out, win, stop_on_error, threads,
+        );
+    }
     let eff = info.effective_rows_per_strip();
     let tiles_across = if info.tile_width > 0 {
         info.width.div_ceil(info.tile_width)
@@ -844,7 +1136,6 @@ fn read_rgba_contig_streaming<R: Read + Seek>(
 
     let x_end = win.col0.saturating_add(win.rwmin);
     let y_end = win.row0.saturating_add(win.rhmin);
-    let y_base = win.rh - win.rhmin;
     let mut chunk_buf: Vec<u8> = Vec::new();
 
     for idx in 0..nchunks as u32 {
@@ -936,28 +1227,7 @@ fn read_rgba_contig_streaming<R: Read + Seek>(
                     continue;
                 }
             };
-            let spp = geom.spp_chunk.max(1);
-            let cy_start = win.row0.saturating_sub(y0);
-            let cy_end = geom.chunk_h.min(y_end.saturating_sub(y0));
-            let cx_start = win.col0.saturating_sub(x0);
-            let cx_end = geom.chunk_w.min(x_end.saturating_sub(x0));
-            for cy in cy_start..cy_end {
-                let rel_y = (y0 + cy) - win.row0;
-                let oy = if win.flip_v { win.rh - 1 - rel_y } else { y_base + rel_y };
-                for cx in cx_start..cx_end {
-                    let rel_x = (x0 + cx) - win.col0;
-                    let ox = if win.flip_h { win.rwmin - 1 - rel_x } else { rel_x };
-                    let base = (cy * geom.chunk_w + cx) as usize * spp;
-                    match convert_pixel(ctx, &chunk[base..base + spp]) {
-                        Ok(v) => out[(oy * win.rw + ox) as usize] = v,
-                        Err(e) => {
-                            if stop_on_error {
-                                return Err(e);
-                            }
-                        }
-                    }
-                }
-            }
+            write_chunk_samples(ctx, &geom, &chunk, x0, y0, win, stop_on_error, out)?;
         }
     }
     Ok(())
@@ -990,6 +1260,8 @@ fn write_chunk_u8(
         && ctx.photometric != 1;
     let fast_rgb = ctx.photometric == 2 && !ctx.has_alpha && spp >= 3;
     let fast_rgba = ctx.photometric == 2 && ctx.has_alpha && !premul && spp >= 4;
+    let fast_gray = matches!(ctx.photometric, 0 | 1) && !ctx.has_alpha && spp == 1;
+    let fast_ycbcr = ctx.photometric == 6 && !ctx.has_alpha && spp == 3 && ctx.ycbcr.is_some();
 
     for cy in cy_start..cy_end {
         let rel_y = (y0 + cy) - win.row0;
@@ -997,6 +1269,42 @@ fn write_chunk_u8(
         let row_src = (cy * geom.chunk_w) as usize * spp;
         let row_dst = (oy * win.rw) as usize;
         let x_dst_base = (x0 + cx_start - win.col0) as usize;
+        if fast_gray && !win.flip_h {
+            let need = row_src + cx_end as usize;
+            let n_px = (cx_end - cx_start) as usize;
+            let dst_off = row_dst + x_dst_base;
+            if need <= data.len() && dst_off + n_px <= out.len() {
+                let src = &data[row_src + cx_start as usize..need];
+                let dst = &mut out[dst_off..dst_off + n_px];
+                if ctx.photometric == 1 {
+                    for (d, &v) in dst.iter_mut().zip(src.iter()) {
+                        *d = u32::from_le_bytes([v, v, v, 255]);
+                    }
+                } else {
+                    for (d, &v) in dst.iter_mut().zip(src.iter()) {
+                        let g = 255u8 - v;
+                        *d = u32::from_le_bytes([g, g, g, 255]);
+                    }
+                }
+                continue;
+            }
+        }
+        if fast_ycbcr && !win.flip_h {
+            let need = row_src + cx_end as usize * 3;
+            let n_px = (cx_end - cx_start) as usize;
+            let dst_off = row_dst + x_dst_base;
+            if need <= data.len() && dst_off + n_px <= out.len() {
+                if let Some(ref ycbcr) = ctx.ycbcr {
+                    let src = &data[row_src + cx_start as usize * 3..need];
+                    let dst = &mut out[dst_off..dst_off + n_px];
+                    for (d, s) in dst.iter_mut().zip(src.chunks_exact(3)) {
+                        let (r, g, b) = ycbcr.convert(u32::from(s[0]), u32::from(s[1]), u32::from(s[2]));
+                        *d = u32::from_le_bytes([r as u8, g as u8, b as u8, 255]);
+                    }
+                    continue;
+                }
+            }
+        }
         if fast_rgb && !win.flip_h && spp == 3 {
             let need = row_src + cx_end as usize * 3;
             let n_px = (cx_end - cx_start) as usize;

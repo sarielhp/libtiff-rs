@@ -36,12 +36,19 @@ Staged layout under `<prefix>/`:
 - `lib/pkgconfig/libtiff-4.pc` (`Version: 4.7.2`, relocatable `${pcfiledir}/../..`)
 - `lib/cmake/tiff/{tiff-config.cmake,tiff-config-version.cmake}` exporting `TIFF::TIFF` and `TIFF::CXX`
 
+## Multi-Threading Control
+
+To avoid unexpected threads or CPU oversubscription for drop-in C callers (`GDAL`, `fork()` workers), `libtiff.so.6` is **strictly single-threaded by default**. Opt into scoped multi-threaded decompression/color conversion for multi-strip/multi-tile `TIFFReadRGBAImage[Oriented]`:
+
+- **Environment variable (`LD_PRELOAD` / C/C++ callers):** `LIBTIFF_RS_THREADS=auto` (or `0`, `N` workers up to `64`; `1` / `off` restores single-threaded execution). All worker threads join before returning (`std::thread::scope`), keeping `TIFFClientOpen` I/O callbacks sequential and post-call `fork()` safe.
+- **Rust API:** `OpenOptions::new().with_max_threads(0)` (`0` = auto, `1` = single-threaded, `n` = cap at `n` threads).
+
 ## Verification Summary
 
 Verified against system `libtiff.so.6` (`4.7.2`) and third-party consumers:
-- **Unit & Integration Tests:** `101/101` passed (`cargo test --workspace --offline`).
+- **Unit & Integration Tests:** `102/102` passed (`cargo test --workspace --offline`).
 - **ABI & Packaging Parity:** [`compat/r8_package_verify.rb`](compat/r8_package_verify.rb) — `204/204` C ELF symbols (`LIBTIFF_4.*`), `2/2` C++ symbols (`LIBTIFFXX_4.0`), `5/5` header SHA-256 matches, shared/static `pkg-config`, and CMake `TIFF::TIFF` / `TIFF::CXX` builds.
 - **204-Symbol & Codec Matrix:** [`compat/r6a_api_verify.rb`](compat/r6a_api_verify.rb) and [`compat/r6b_codecs_verify.rb`](compat/r6b_codecs_verify.rb) bidirectional C-vs-Rust parity across all 20 codecs.
 - **Ecosystem `LD_PRELOAD`:** [`compat/r6c_ecosystem_verify.rb`](compat/r6c_ecosystem_verify.rb) — `libgeotiff.so.5`, `libgdal.so.39`, Qt6 `libqtiff.so`, and ImageMagick `convert` across all oracle directions.
 - **Extended C/C++ & Upstream Bug Reproducers:** [`compat/r6d_compat_verify.rb`](compat/r6d_compat_verify.rb) (Ghostscript 12 TIFF devices, `test_write_read_tags`, 8-thread concurrency) and [`compat/r6e_mr_verify.rb`](compat/r6e_mr_verify.rb) (`23` upstream `libtiff` MR/CVE reproducers, `0` replicated bugs in Rust).
-- **Security & Performance:** `48/48` CVE PoCs safe ([`log/r6b_codecs.md`](log/r6b_codecs.md)), `430,582` libFuzzer runs (`0` crashes/OOMs, [`log/r6c_hardening.md`](log/r6c_hardening.md)), and hot-path benchmarks documented in [`log/r7_performance.md`](log/r7_performance.md). Detailed milestone reports live under [`log/`](log/).
+- **Security & Performance:** `48/48` CVE PoCs safe ([`log/r6b_codecs.md`](log/r6b_codecs.md)), `430,582` libFuzzer runs (`0` crashes/OOMs, [`log/r6c_hardening.md`](log/r6c_hardening.md)), and hot-path / parallel benchmarks documented in [`log/r7_performance.md`](log/r7_performance.md) and [`log/r9_parallelism.md`](log/r9_parallelism.md). Detailed milestone reports live under [`log/`](log/).

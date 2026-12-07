@@ -503,3 +503,85 @@ fn chop_single_strip_rejects_huge_virtual_height_without_oom() {
     let doc = tiff_core::TiffDocument::open(std::io::Cursor::new(tiff)).unwrap();
     assert_eq!(doc.number_of_strips(), 1);
 }
+
+#[test]
+fn parallel_rgba_matches_sequential_across_codecs() {
+    use tiff_core::rgba::read_rgba_raster_oriented;
+    use tiff_core::{
+        read_rgba_image_oriented, OpenOptions, TagValue, TiffDocument,
+    };
+
+    let build_and_compare = |width: u32, height: u32, spp: u16, comp: u16, pred: u16, tiled: bool| {
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        {
+            let mut w = TiffDocument::open_write(&mut cursor, "w").unwrap();
+            w.set_field(256, TagValue::U32(width)).unwrap();
+            w.set_field(257, TagValue::U32(height)).unwrap();
+            w.set_field(258, TagValue::U16(8)).unwrap();
+            w.set_field(277, TagValue::U16(spp)).unwrap();
+            w.set_field(259, TagValue::U16(comp)).unwrap();
+            w.set_field(262, TagValue::U16(if spp == 1 { 1 } else { 2 })).unwrap();
+            w.set_field(284, TagValue::U16(1)).unwrap();
+            if pred != 1 {
+                w.set_field(317, TagValue::U16(pred)).unwrap();
+            }
+            if tiled {
+                w.set_field(322, TagValue::U32(64)).unwrap();
+                w.set_field(323, TagValue::U32(64)).unwrap();
+                let tile_sz = 64 * 64 * spp as usize;
+                let ntx = width.div_ceil(64);
+                let nty = height.div_ceil(64);
+                for ty in 0..nty {
+                    for tx in 0..ntx {
+                        let mut tile = vec![0u8; tile_sz];
+                        for y in 0..64 {
+                            for x in 0..64 {
+                                let base = (y * 64 + x) * spp as usize;
+                                for c in 0..spp as usize {
+                                    tile[base + c] = ((tx * 17 + x as u32 * 3 + ty * 31 + y as u32 + c as u32 * 53) & 0xff) as u8;
+                                }
+                            }
+                        }
+                        w.write_encoded_tile(ty * ntx + tx, &tile).unwrap();
+                    }
+                }
+            } else {
+                w.set_field(278, TagValue::U32(16)).unwrap();
+                for y in 0..height {
+                    let mut row = vec![0u8; (width * spp as u32) as usize];
+                    for x in 0..width {
+                        for c in 0..spp as usize {
+                            row[(x * spp as u32) as usize + c] = ((x * 5 + y * 9 + c as u32 * 41) & 0xff) as u8;
+                        }
+                    }
+                    w.write_scanline(&row, y, 0).unwrap();
+                }
+            }
+            w.write_directory().unwrap();
+        }
+        let bytes = cursor.into_inner();
+        let mut d1 = TiffDocument::open_with_options(
+            std::io::Cursor::new(bytes.clone()),
+            OpenOptions::new().with_max_threads(1),
+        )
+        .unwrap();
+        let mut d4 = TiffDocument::open_with_options(
+            std::io::Cursor::new(bytes),
+            OpenOptions::new().with_max_threads(4),
+        )
+        .unwrap();
+        assert_eq!(
+            read_rgba_image_oriented(&mut d1, width, height, 4, true).unwrap(),
+            read_rgba_image_oriented(&mut d4, width, height, 4, true).unwrap()
+        );
+        let mut r1 = vec![0u32; 128 * 96];
+        let mut r4 = vec![0u32; 128 * 96];
+        read_rgba_raster_oriented(&mut d1, &mut r1, 128, 96, 19, 33, 1, true).unwrap();
+        read_rgba_raster_oriented(&mut d4, &mut r4, 128, 96, 19, 33, 1, true).unwrap();
+        assert_eq!(r1, r4);
+    };
+
+    build_and_compare(320, 256, 3, 5, 2, false);     // LZW Predictor=2 striped
+    build_and_compare(320, 256, 1, 8, 1, false);     // Deflate gray8 striped
+    build_and_compare(256, 256, 4, 50000, 2, true);  // ZSTD Predictor=2 tiled RGBA
+}

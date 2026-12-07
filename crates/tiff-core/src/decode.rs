@@ -1539,7 +1539,7 @@ impl<R: Read + Seek> TiffDocument<R> {
         Ok(())
     }
 
-    fn read_raw_chunk_vec(&mut self, index: u32, is_tile: bool) -> CoreResult<Vec<u8>> {
+    pub(crate) fn read_raw_chunk_vec(&mut self, index: u32, is_tile: bool) -> CoreResult<Vec<u8>> {
         let (offset, bytecount) = self.strile_range(index, is_tile)?;
         self.check_alloc(bytecount)?;
         let n = usize::try_from(bytecount)
@@ -2109,7 +2109,7 @@ impl<R: Read + Seek> TiffDocument<R> {
         Ok(eff.min(self.info.height.saturating_sub(start)))
     }
 
-    fn prepare_chunk_params(
+    pub(crate) fn prepare_chunk_params(
         &self,
         chunk_index: u32,
         is_tile: bool,
@@ -2228,10 +2228,48 @@ impl<R: Read + Seek> TiffDocument<R> {
         )
     }
 
+    /// Resolve worker thread count from `OpenOptions` + `LIBTIFF_RS_THREADS`.
+    pub(crate) fn effective_threads(&self) -> usize {
+        self.options.effective_threads()
+    }
+
+    /// Snapshot immutable per-directory decode metadata for worker threads.
+    pub(crate) fn chunk_decode_spec(&self) -> ChunkDecodeSpec<'_> {
+        let group3_options = self
+            .values
+            .get(&T_GROUP3OPTIONS)
+            .map(|v| tag_value_from_ifd(v).as_u32().unwrap_or(0))
+            .unwrap_or(0);
+        let jpeg_tables = if self.info.compression == 7 {
+            self.jpeg_tables_bytes()
+        } else {
+            None
+        };
+        let luma = match self.get_field(529) {
+            Some(TagValue::F32Slice(v)) if v.len() >= 3 => [v[0], v[1], v[2]],
+            Some(TagValue::F64Slice(v)) if v.len() >= 3 => {
+                [v[0] as f32, v[1] as f32, v[2] as f32]
+            }
+            _ => [0.299, 0.587, 0.114],
+        };
+        ChunkDecodeSpec {
+            info: &self.info,
+            big_endian_file: self.big_endian_file,
+            codec_opts: self.codec_opts,
+            upsampled: self.geometry.upsampled,
+            group3_options,
+            jpeg_tables,
+            luma,
+            strips_per_plane: self.strips_per_plane(),
+            tiff_limits: build_tiff_limits(&self.options),
+            max_single_mem_alloc: self.options.max_single_mem_alloc,
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn decode_raw_chunk_bytes(
         &mut self,
-        mut raw: Vec<u8>,
+        raw: Vec<u8>,
         chunk_index: u32,
         chunk_w: u32,
         chunk_h: u32,
@@ -2240,533 +2278,493 @@ impl<R: Read + Seek> TiffDocument<R> {
         packed_ycbcr: bool,
         mode: ChunkMode,
     ) -> CoreResult<Vec<u8>> {
-        let bps = self.info.bits_per_sample_scalar();
-        let compression = self.info.compression;
-        let fill_order = self.info.fill_order;
-
-        match compression {
-            1 => {
-                if fill_order == 2 {
-                    reverse_bits_bytes(&mut raw);
-                }
-                raw.resize(expected_usize, 0);
-                if !packed_ycbcr {
-                    swap_to_host(&mut raw, bps, self.big_endian_file);
-                }
-                Ok(raw)
-            }
-            32773 | 2 | 3 | 32771 => {
-                if fill_order == 2 {
-                    reverse_bits_bytes(&mut raw);
-                }
-                let mut decoded = vec![0u8; expected_usize];
-                match compression {
-                    32773 => {
-                        unpack_packbits(&raw, &mut decoded);
-                        if !packed_ycbcr {
-                            swap_to_host(&mut decoded, bps, self.big_endian_file);
-                        }
-                    }
-                    2 | 3 | 32771 => {
-                        let options_bits = self
-                            .values
-                            .get(&T_GROUP3OPTIONS)
-                            .map(|v| tag_value_from_ifd(v).as_u32().unwrap_or(0))
-                            .unwrap_or(0);
-                        if compression == 3 && options_bits & 0x1 != 0 {
-                            if chunk_w == 0 || chunk_h == 0 {
-                                return Err(TiffCoreError::InvalidArgument(
-                                    "fax chunk dimensions are zero".to_string(),
-                                ));
-                            }
-                            let byte_align = options_bits & 0x4 != 0;
-                            return crate::codecs_ext::decode_fax3_2d(
-                                &raw,
-                                chunk_w * u32::from(spp_chunk),
-                                chunk_h,
-                                byte_align,
-                            );
-                        }
-                        if chunk_w == 0 || chunk_h == 0 {
-                            return Err(TiffCoreError::InvalidArgument(
-                                "fax chunk dimensions are zero".to_string(),
-                            ));
-                        }
-                        let expect_eol = compression == 3;
-                        let word_align = compression == 32771;
-                        // GROUP3OPT_FILLBITS (0x4) pads *before* EOL so EOL ends on a
-                        // byte boundary; `skip_eol` consumes those leading fill zeros.
-                        // Post-row byte/word alignment applies only to EOL-free RLE modes.
-                        let byte_align = compression == 2 || word_align;
-                        decode_modified_huffman(
-                            &raw,
-                            chunk_w * u32::from(spp_chunk),
-                            chunk_h,
-                            expect_eol,
-                            byte_align,
-                            word_align,
-                            &mut decoded,
-                        )?;
-                        return Ok(decoded);
-                    }
-                    _ => unreachable!(),
-                }
-                Ok(decoded)
-            }
-            32766 => {
-                if fill_order == 2 {
-                    reverse_bits_bytes(&mut raw);
-                }
-                crate::codecs_more::decode_next(&raw, chunk_w, chunk_h, bps)
-            }
-            32809 => {
-                if fill_order == 2 {
-                    reverse_bits_bytes(&mut raw);
-                }
-                crate::codecs_ext::decode_thunderscan(
-                    &raw,
-                    chunk_w.saturating_mul(u32::from(spp_chunk.max(1))),
-                    chunk_h,
-                )
-            }
-            32909 => {
-                if fill_order == 2 {
-                    reverse_bits_bytes(&mut raw);
-                }
-                let (eff_bps, eff_sf) = match self.codec_opts.pixarlog_datafmt {
-                    0 => (8, 1),
-                    4 => (16, 1),
-                    5 => (32, 3),
-                    _ => (bps, self.info.sample_format_scalar()),
-                };
-                let mut buf = crate::codecs_more::decode_pixarlog(
-                    &raw,
-                    chunk_w,
-                    chunk_h,
-                    spp_chunk,
-                    eff_bps,
-                    eff_sf,
-                    self.big_endian_file,
-                )?;
-                let predictor = effective_predictor(compression, self.info.predictor);
-                if predictor != 1 {
-                    postprocess_encoded(
-                        &mut buf,
-                        chunk_w,
-                        spp_chunk,
-                        chunk_h,
-                        eff_bps,
-                        predictor,
-                        eff_sf,
-                        false,
-                    )?;
-                }
-                Ok(buf)
-            }
-            34661 => crate::codecs_jbig::decode_jbig(
-                &raw,
-                chunk_w.saturating_mul(u32::from(spp_chunk.max(1))),
-                chunk_h,
-                fill_order,
-            ),
-            34676 | 34677 => {
-                if fill_order == 2 {
-                    reverse_bits_bytes(&mut raw);
-                }
-                let decoded16 = if compression == 34677 {
-                    crate::codecs_ext::decode_logluv24(&raw, chunk_w, chunk_h)?
-                } else {
-                    crate::codecs_ext::decode_logluv32(&raw, chunk_w, chunk_h, spp_chunk)?
-                };
-                crate::codecs_ext::convert_logluv_decoded(
-                    decoded16,
-                    spp_chunk,
-                    self.codec_opts.sgilog_datafmt,
-                )
-            }
-            34887 => {
-                if fill_order == 2 {
-                    reverse_bits_bytes(&mut raw);
-                }
-                crate::codecs_more::decode_lerc(
-                    &raw,
-                    chunk_w,
-                    chunk_h,
-                    spp_chunk,
-                    self.info.lerc_params[1],
-                    expected_usize,
-                )
-            }
-            34925 => {
-                if fill_order == 2 {
-                    reverse_bits_bytes(&mut raw);
-                }
-                let mut buf = crate::codecs_more::decode_lzma(&raw, expected_usize)?;
-                let sample_format = if self.info.planar_config == 2 {
-                    let spp_plane = self.strips_per_plane();
-                    let plane = if spp_plane == 0 { 0 } else { chunk_index / spp_plane };
-                    self.info.sample_format_at(plane as usize)
-                } else {
-                    self.info.sample_format_scalar()
-                };
-                let predictor = effective_predictor(compression, self.info.predictor);
-                postprocess_encoded(
-                    &mut buf,
-                    chunk_w,
-                    spp_chunk,
-                    chunk_h,
-                    bps,
-                    predictor,
-                    sample_format,
-                    self.big_endian_file,
-                )?;
-                Ok(buf)
-            }
-            4 | 5 | 7 | 8 | 32946 | 50000 | 50001 => self.decode_via_image_tiff(
-                raw,
-                chunk_index,
-                chunk_w,
-                chunk_h,
-                spp_chunk,
-                expected_usize,
-                packed_ycbcr,
-                mode,
-                compression,
-            ),
-            other => Err(TiffCoreError::UnsupportedCompression(other)),
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn decode_via_image_tiff(
-        &mut self,
-        mut raw: Vec<u8>,
-        chunk_index: u32,
-        chunk_w: u32,
-        chunk_h: u32,
-        spp_chunk: u16,
-        expected: usize,
-        packed_ycbcr: bool,
-        mode: ChunkMode,
-        compression: u16,
-    ) -> CoreResult<Vec<u8>> {
-        let fill_order = self.info.fill_order;
-        let bps = self.info.bits_per_sample_scalar();
-        let hs = self.info.ycbcr_subsampling[0];
-        let vs = self.info.ycbcr_subsampling[1];
-        let predictor = effective_predictor(self.info.compression, self.info.predictor);
-
-        let upsampled_jpeg_ycbcr = compression == 7
-            && self.info.photometric == Some(6)
-            && self.info.planar_config == 1
-            && spp_chunk == 3
-            && self.geometry.upsampled;
-        if (packed_ycbcr && compression == 7) || upsampled_jpeg_ycbcr {
-            if packed_ycbcr && compression == 7 && mode == ChunkMode::Encoded && bps == 8 {
-                if let Some(packed) = self.decode_raw_jpeg_ycbcr(&raw, chunk_w, chunk_h, hs, vs) {
-                    return Ok(packed);
-                }
-            }
-            // JPEG YCbCr: decode the full up-sampled triples, then either
-            // convert in-place to RGB (JPEGCOLORMODE_RGB) or repack into
-            // C's packed block format (Encoded without upsampling).
-            let full_expected = full_chunk_size(chunk_w, chunk_h, spp_chunk, bps);
-            let mut full = self.synthetic_decode(
-                raw,
-                chunk_w,
-                chunk_h,
-                spp_chunk,
-                bps,
-                compression,
-                1,
-                full_expected as usize,
-                self.info.sample_format_scalar(),
-            )?;
-            if mode == ChunkMode::RgbaSamples {
-                return Ok(full);
-            }
-            if upsampled_jpeg_ycbcr && bps == 8 {
-                let rbw = self
-                    .info
-                    .reference_black_white
-                    .unwrap_or([0.0, 255.0, 128.0, 255.0, 128.0, 255.0]);
-                let luma = match self.get_field(529) {
-                    Some(TagValue::F32Slice(v)) if v.len() >= 3 => [v[0], v[1], v[2]],
-                    Some(TagValue::F64Slice(v)) if v.len() >= 3 => {
-                        [v[0] as f32, v[1] as f32, v[2] as f32]
-                    }
-                    _ => [0.299, 0.587, 0.114],
-                };
-                crate::rgba::ycbcr_to_rgb_in_place(&mut full, rbw, luma);
-                return Ok(full);
-            }
-            return Ok(repack_ycbcr(&full, chunk_w, chunk_h, hs, vs));
-        }
-        if packed_ycbcr {
-            // Non-JPEG packed YCbCr: read the packed bytes through a
-            // synthetic image whose rows are the packed block-rows.
-            if fill_order == 2 {
-                reverse_bits_bytes(&mut raw);
-            }
-            let blocks_hor = chunk_w.div_ceil(u32::from(hs.max(1)));
-            let blocks_ver = chunk_h.div_ceil(u32::from(vs.max(1)));
-            let synth_w = blocks_hor * (u32::from(hs.max(1)) * u32::from(vs.max(1)) + 2);
-            if predictor != 1 {
-                return Err(TiffCoreError::UnsupportedPredictor(
-                    "predictor with packed YCbCr subsampling".to_string(),
-                ));
-            }
-            if compression == 5 {
-                let lsb = raw.len() >= 2 && raw[0] == 0 && raw[1] & 0x1 != 0;
-                return decode_lzw(&raw, expected, lsb);
-            }
-            return self.synthetic_decode(
-                raw,
-                synth_w,
-                blocks_ver,
-                1,
-                bps,
-                compression,
-                1,
-                expected,
-                self.info.sample_format_scalar(),
-            );
-        }
-
-        // libtiff bit-reverses the stored (compressed) bytes when
-        // FillOrder=2, for every codec except JPEG and JBIG (TIFF_NOBITREV).
-        if fill_order == 2 && !matches!(compression, 7 | 34661) {
-            reverse_bits_bytes(&mut raw);
-        }
-        // Standard TIFF LZW is MSB-first with TIFF size-switch; old-style LZW
-        // ("compat") streams start with 0x00 and an odd second byte (LSB).
-        if compression == 5 {
-            let lsb = raw.len() >= 2 && raw[0] == 0 && raw[1] & 0x1 != 0;
-            let mut buf = decode_lzw(&raw, expected, lsb)?;
-            let sample_format = if self.info.planar_config == 2 {
-                let spp_plane = self.strips_per_plane();
-                let plane = if spp_plane == 0 {
-                    0
-                } else {
-                    chunk_index / spp_plane
-                };
-                self.info.sample_format_at(plane as usize)
-            } else {
-                self.info.sample_format_scalar()
-            };
-            postprocess_encoded(
-                &mut buf,
-                chunk_w,
-                spp_chunk,
-                chunk_h,
-                bps,
-                predictor,
-                sample_format,
-                self.big_endian_file,
-            )?;
-            return Ok(buf);
-        }
-        if compression == 50001 {
-            return self.decode_webp(raw, chunk_w, chunk_h, spp_chunk, bps, expected);
-        }
-        // Sample format of the (single) sample in a planar chunk.
-        let sample_format = if self.info.planar_config == 2 {
-            let spp_plane = self.strips_per_plane();
-            let plane = if spp_plane == 0 {
-                0
-            } else {
-                chunk_index / spp_plane
-            };
-            self.info.sample_format_at(plane as usize)
+        let group3_options = self
+            .values
+            .get(&T_GROUP3OPTIONS)
+            .map(|v| tag_value_from_ifd(v).as_u32().unwrap_or(0))
+            .unwrap_or(0);
+        let jpeg_tables = if self.info.compression == 7 {
+            self.jpeg_tables_bytes()
         } else {
-            self.info.sample_format_scalar()
+            None
         };
-        if matches!(compression, 8 | 32946 | 50000)
-            && (bps == 1 || bps == 2 || bps == 4 || bps % 8 == 0)
-        {
-            let mut buf = if compression == 50000 {
-                decode_zstd(&raw, expected)?
-            } else {
-                decode_deflate(&raw, expected)?
-            };
-            postprocess_encoded(
-                &mut buf,
-                chunk_w,
-                spp_chunk,
-                chunk_h,
-                bps,
-                predictor,
-                sample_format,
-                self.big_endian_file,
-            )?;
-            return Ok(buf);
-        }
-        // Decode without predictor inside the synthetic image (its file
-        // is little-endian, so it cannot represent big-endian predictor
-        // streams), then apply endian swap + predictor here, where the
-        // original file byte order is known.
-        let mut buf = self.synthetic_decode(
+        let luma = match self.get_field(529) {
+            Some(TagValue::F32Slice(v)) if v.len() >= 3 => [v[0], v[1], v[2]],
+            Some(TagValue::F64Slice(v)) if v.len() >= 3 => {
+                [v[0] as f32, v[1] as f32, v[2] as f32]
+            }
+            _ => [0.299, 0.587, 0.114],
+        };
+        let strips_per_plane = self.strips_per_plane();
+        let spec = ChunkDecodeSpec {
+            info: &self.info,
+            big_endian_file: self.big_endian_file,
+            codec_opts: self.codec_opts,
+            upsampled: self.geometry.upsampled,
+            group3_options,
+            jpeg_tables,
+            luma,
+            strips_per_plane,
+            tiff_limits: build_tiff_limits(&self.options),
+            max_single_mem_alloc: self.options.max_single_mem_alloc,
+        };
+        decode_chunk_with_spec(
+            &spec,
+            &mut self.scratch_zlib.0,
             raw,
+            chunk_index,
             chunk_w,
             chunk_h,
             spp_chunk,
-            bps,
-            compression,
-            1,
-            expected,
-            sample_format,
-        )?;
-        postprocess_encoded(
-            &mut buf,
-            chunk_w,
-            spp_chunk,
-            chunk_h,
-            bps,
-            predictor,
-            sample_format,
-            self.big_endian_file,
-        )?;
-        Ok(buf)
-    }
-
-    /// Decode a WebP chunk.  image-tiff's WebP reader rejects a
-    /// 4-sample chunk whose stream carries no alpha plane (it sizes the
-    /// output buffer for RGBA but the WebP decoder wants RGB), so on
-    /// that specific failure retry as 3-sample and insert opaque alpha.
-    fn decode_webp(
-        &mut self,
-        raw: Vec<u8>,
-        chunk_w: u32,
-        chunk_h: u32,
-        spp_chunk: u16,
-        bps: u16,
-        expected: usize,
-    ) -> CoreResult<Vec<u8>> {
-        match self.synthetic_decode(
-            raw.clone(),
-            chunk_w,
-            chunk_h,
-            spp_chunk,
-            bps,
-            50001,
-            1,
-            expected,
-            self.info.sample_format_scalar(),
-        ) {
-            Ok(buf) => Ok(buf),
-            Err(e) => {
-                if spp_chunk != 4 {
-                    return Err(e);
-                }
-                let expected3 = full_chunk_size(chunk_w, chunk_h, 3, bps) as usize;
-                let rgb = self.synthetic_decode(
-                    raw,
-                    chunk_w,
-                    chunk_h,
-                    3,
-                    bps,
-                    50001,
-                    1,
-                    expected3,
-                    self.info.sample_format_scalar(),
-                )?;
-                if bps != 8 {
-                    return Err(e);
-                }
-                let npix = (chunk_w * chunk_h) as usize;
-                let mut out = vec![255u8; expected];
-                for i in 0..npix {
-                    out[i * 4] = rgb[i * 3];
-                    out[i * 4 + 1] = rgb[i * 3 + 1];
-                    out[i * 4 + 2] = rgb[i * 3 + 2];
-                    out[i * 4 + 3] = 255;
-                }
-                Ok(out)
-            }
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn synthetic_decode(
-        &mut self,
-        raw: Vec<u8>,
-        width: u32,
-        height: u32,
-        spp: u16,
-        bps: u16,
-        compression: u16,
-        predictor: u16,
-        expected: usize,
-        sample_format: u16,
-    ) -> CoreResult<Vec<u8>> {
-        let jpeg_tables = self.jpeg_tables_bytes();
-        let is_tile = self.info.is_tiled;
-        let file = build_synthetic_tiff(SyntheticParams {
-            width,
-            height,
-            spp,
-            bps,
-            compression,
-            predictor,
-            sample_format,
-            is_tile,
-            jpeg_tables: jpeg_tables.as_deref(),
-            raw: &raw,
-        });
-        let limits = build_tiff_limits(&self.options);
-        let mut synth = Decoder::new(Cursor::new(file))?.with_limits(limits);
-        let row = row_bytes(width, spp, bps);
-        let buf_len = row
-            .checked_mul(height as usize)
-            .ok_or(TiffCoreError::LimitsExceeded("synthetic decode size overflow".to_string()))?;
-        self.check_alloc(u64::try_from(buf_len).unwrap_or(u64::MAX))?;
-        let mut buf = vec![0u8; buf_len];
-        synth.read_chunk_bytes(0, &mut buf)?;
-        buf.resize(expected, 0);
-        buf.truncate(expected);
-        Ok(buf)
-    }
-
-    fn decode_raw_jpeg_ycbcr(
-        &self,
-        raw: &[u8],
-        width: u32,
-        height: u32,
-        hs: u16,
-        vs: u16,
-    ) -> Option<Vec<u8>> {
-        let merged;
-        let slice: &[u8] = if let Some(tables) = self.jpeg_tables_bytes() {
-            if tables.len() >= 4
-                && tables.ends_with(&[0xff, 0xd9])
-                && raw.starts_with(&[0xff, 0xd8])
-            {
-                let mut buf = Vec::with_capacity(tables.len() + raw.len());
-                buf.extend_from_slice(&tables[..tables.len() - 2]);
-                buf.extend_from_slice(&raw[2..]);
-                merged = buf;
-                &merged
-            } else {
-                raw
-            }
-        } else {
-            raw
-        };
-        let cursor = zune_jpeg::zune_core::bytestream::ZCursor::new(slice);
-        let mut decoder = zune_jpeg::JpegDecoder::new(cursor);
-        let opts = decoder
-            .options()
-            .set_max_width(width as usize)
-            .set_max_height(height as usize);
-        decoder.set_options(opts);
-        decoder
-            .decode_raw_ycbcr_tiff_packed(width as usize, height as usize, hs as usize, vs as usize)
-            .ok()
+            expected_usize,
+            packed_ycbcr,
+            mode,
+        )
     }
 
     fn jpeg_tables_bytes(&self) -> Option<Vec<u8>> {
         let value = self.values.get(&T_JPEGTABLES)?;
         value.clone().into_u8_vec().ok().filter(|v| v.len() >= 2)
+    }
+}
+
+/// Immutable per-directory decoder configuration safe to share across scoped
+/// worker threads while decoding chunks in parallel.
+pub(crate) struct ChunkDecodeSpec<'a> {
+    pub info: &'a DirectoryInfo,
+    pub big_endian_file: bool,
+    pub codec_opts: EncodeCodecOptions,
+    pub upsampled: bool,
+    pub group3_options: u32,
+    pub jpeg_tables: Option<Vec<u8>>,
+    pub luma: [f32; 3],
+    pub strips_per_plane: u32,
+    pub tiff_limits: tiff::decoder::Limits,
+    pub max_single_mem_alloc: usize,
+}
+
+fn spec_sample_format(spec: &ChunkDecodeSpec<'_>, chunk_index: u32) -> u16 {
+    if spec.info.planar_config == 2 {
+        let spp_plane = spec.strips_per_plane;
+        let plane = if spp_plane == 0 { 0 } else { chunk_index / spp_plane };
+        spec.info.sample_format_at(plane as usize)
+    } else {
+        spec.info.sample_format_scalar()
+    }
+}
+
+fn spec_synthetic_decode(
+    spec: &ChunkDecodeSpec<'_>,
+    raw: &[u8],
+    width: u32,
+    height: u32,
+    spp: u16,
+    bps: u16,
+    compression: u16,
+    predictor: u16,
+    expected: usize,
+    sample_format: u16,
+) -> CoreResult<Vec<u8>> {
+    let file = build_synthetic_tiff(SyntheticParams {
+        width,
+        height,
+        spp,
+        bps,
+        compression,
+        predictor,
+        sample_format,
+        is_tile: spec.info.is_tiled,
+        jpeg_tables: spec.jpeg_tables.as_deref(),
+        raw,
+    });
+    let mut synth = Decoder::new(Cursor::new(file))?.with_limits(spec.tiff_limits.clone());
+    let row = row_bytes(width, spp, bps);
+    let buf_len = row
+        .checked_mul(height as usize)
+        .ok_or(TiffCoreError::LimitsExceeded("synthetic decode size overflow".to_string()))?;
+    if spec.max_single_mem_alloc > 0 && buf_len > spec.max_single_mem_alloc {
+        return Err(TiffCoreError::LimitsExceeded(format!(
+            "allocation of {buf_len} bytes exceeds max_single_mem_alloc {}",
+            spec.max_single_mem_alloc
+        )));
+    }
+    let mut buf = vec![0u8; buf_len];
+    synth.read_chunk_bytes(0, &mut buf)?;
+    buf.resize(expected, 0);
+    buf.truncate(expected);
+    Ok(buf)
+}
+
+fn spec_decode_webp(
+    spec: &ChunkDecodeSpec<'_>,
+    raw: &[u8],
+    chunk_w: u32,
+    chunk_h: u32,
+    spp_chunk: u16,
+    bps: u16,
+    expected: usize,
+) -> CoreResult<Vec<u8>> {
+    let sf = spec.info.sample_format_scalar();
+    match spec_synthetic_decode(spec, raw, chunk_w, chunk_h, spp_chunk, bps, 50001, 1, expected, sf) {
+        Ok(buf) => Ok(buf),
+        Err(e) => {
+            if spp_chunk != 4 {
+                return Err(e);
+            }
+            let expected3 = full_chunk_size(chunk_w, chunk_h, 3, bps) as usize;
+            let rgb = spec_synthetic_decode(spec, raw, chunk_w, chunk_h, 3, bps, 50001, 1, expected3, sf)?;
+            if bps != 8 {
+                return Err(e);
+            }
+            let npix = (chunk_w * chunk_h) as usize;
+            let mut out = vec![255u8; expected];
+            for i in 0..npix {
+                out[i * 4] = rgb[i * 3];
+                out[i * 4 + 1] = rgb[i * 3 + 1];
+                out[i * 4 + 2] = rgb[i * 3 + 2];
+                out[i * 4 + 3] = 255;
+            }
+            Ok(out)
+        }
+    }
+}
+
+fn spec_decode_raw_jpeg_ycbcr(
+    spec: &ChunkDecodeSpec<'_>,
+    raw: &[u8],
+    width: u32,
+    height: u32,
+    hs: u16,
+    vs: u16,
+) -> Option<Vec<u8>> {
+    let merged;
+    let slice: &[u8] = if let Some(ref tables) = spec.jpeg_tables {
+        if tables.len() >= 4 && tables.ends_with(&[0xff, 0xd9]) && raw.starts_with(&[0xff, 0xd8]) {
+            let mut buf = Vec::with_capacity(tables.len() + raw.len());
+            buf.extend_from_slice(&tables[..tables.len() - 2]);
+            buf.extend_from_slice(&raw[2..]);
+            merged = buf;
+            &merged
+        } else {
+            raw
+        }
+    } else {
+        raw
+    };
+    let cursor = zune_jpeg::zune_core::bytestream::ZCursor::new(slice);
+    let mut decoder = zune_jpeg::JpegDecoder::new(cursor);
+    let opts = decoder
+        .options()
+        .set_max_width(width as usize)
+        .set_max_height(height as usize);
+    decoder.set_options(opts);
+    decoder
+        .decode_raw_ycbcr_tiff_packed(width as usize, height as usize, hs as usize, vs as usize)
+        .ok()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spec_decode_via_image_tiff(
+    spec: &ChunkDecodeSpec<'_>,
+    zlib: &mut flate2::Decompress,
+    mut raw: Vec<u8>,
+    chunk_index: u32,
+    chunk_w: u32,
+    chunk_h: u32,
+    spp_chunk: u16,
+    expected: usize,
+    packed_ycbcr: bool,
+    mode: ChunkMode,
+    compression: u16,
+) -> CoreResult<Vec<u8>> {
+    let fill_order = spec.info.fill_order;
+    let bps = spec.info.bits_per_sample_scalar();
+    let hs = spec.info.ycbcr_subsampling[0];
+    let vs = spec.info.ycbcr_subsampling[1];
+    let predictor = effective_predictor(spec.info.compression, spec.info.predictor);
+
+    let upsampled_jpeg_ycbcr = compression == 7
+        && spec.info.photometric == Some(6)
+        && spec.info.planar_config == 1
+        && spp_chunk == 3
+        && spec.upsampled;
+    if (packed_ycbcr && compression == 7) || upsampled_jpeg_ycbcr {
+        if packed_ycbcr && compression == 7 && mode == ChunkMode::Encoded && bps == 8 {
+            if let Some(packed) = spec_decode_raw_jpeg_ycbcr(spec, &raw, chunk_w, chunk_h, hs, vs) {
+                return Ok(packed);
+            }
+        }
+        let full_expected = full_chunk_size(chunk_w, chunk_h, spp_chunk, bps);
+        let mut full = spec_synthetic_decode(
+            spec,
+            &raw,
+            chunk_w,
+            chunk_h,
+            spp_chunk,
+            bps,
+            compression,
+            1,
+            full_expected as usize,
+            spec.info.sample_format_scalar(),
+        )?;
+        if mode == ChunkMode::RgbaSamples {
+            return Ok(full);
+        }
+        if upsampled_jpeg_ycbcr && bps == 8 {
+            let rbw = spec
+                .info
+                .reference_black_white
+                .unwrap_or([0.0, 255.0, 128.0, 255.0, 128.0, 255.0]);
+            crate::rgba::ycbcr_to_rgb_in_place(&mut full, rbw, spec.luma);
+            return Ok(full);
+        }
+        return Ok(repack_ycbcr(&full, chunk_w, chunk_h, hs, vs));
+    }
+    if packed_ycbcr {
+        if fill_order == 2 {
+            reverse_bits_bytes(&mut raw);
+        }
+        let blocks_hor = chunk_w.div_ceil(u32::from(hs.max(1)));
+        let blocks_ver = chunk_h.div_ceil(u32::from(vs.max(1)));
+        let synth_w = blocks_hor * (u32::from(hs.max(1)) * u32::from(vs.max(1)) + 2);
+        if predictor != 1 {
+            return Err(TiffCoreError::UnsupportedPredictor(
+                "predictor with packed YCbCr subsampling".to_string(),
+            ));
+        }
+        if compression == 5 {
+            let lsb = raw.len() >= 2 && raw[0] == 0 && raw[1] & 0x1 != 0;
+            return decode_lzw(&raw, expected, lsb);
+        }
+        return spec_synthetic_decode(
+            spec,
+            &raw,
+            synth_w,
+            blocks_ver,
+            1,
+            bps,
+            compression,
+            1,
+            expected,
+            spec.info.sample_format_scalar(),
+        );
+    }
+
+    if fill_order == 2 && !matches!(compression, 7 | 34661) {
+        reverse_bits_bytes(&mut raw);
+    }
+    let sample_format = spec_sample_format(spec, chunk_index);
+    if compression == 5 {
+        let lsb = raw.len() >= 2 && raw[0] == 0 && raw[1] & 0x1 != 0;
+        let mut buf = decode_lzw(&raw, expected, lsb)?;
+        postprocess_encoded(&mut buf, chunk_w, spp_chunk, chunk_h, bps, predictor, sample_format, spec.big_endian_file)?;
+        return Ok(buf);
+    }
+    if compression == 50001 {
+        return spec_decode_webp(spec, &raw, chunk_w, chunk_h, spp_chunk, bps, expected);
+    }
+    if matches!(compression, 8 | 32946 | 50000)
+        && (bps == 1 || bps == 2 || bps == 4 || bps % 8 == 0)
+    {
+        let mut buf = vec![0u8; expected];
+        if compression == 50000 {
+            decode_zstd_into(&raw, &mut buf)?;
+        } else {
+            decode_deflate_into(zlib, &raw, &mut buf)?;
+        }
+        postprocess_encoded(&mut buf, chunk_w, spp_chunk, chunk_h, bps, predictor, sample_format, spec.big_endian_file)?;
+        return Ok(buf);
+    }
+    let mut buf = spec_synthetic_decode(
+        spec,
+        &raw,
+        chunk_w,
+        chunk_h,
+        spp_chunk,
+        bps,
+        compression,
+        1,
+        expected,
+        sample_format,
+    )?;
+    postprocess_encoded(&mut buf, chunk_w, spp_chunk, chunk_h, bps, predictor, sample_format, spec.big_endian_file)?;
+    Ok(buf)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn decode_chunk_with_spec(
+    spec: &ChunkDecodeSpec<'_>,
+    zlib: &mut flate2::Decompress,
+    mut raw: Vec<u8>,
+    chunk_index: u32,
+    chunk_w: u32,
+    chunk_h: u32,
+    spp_chunk: u16,
+    expected_usize: usize,
+    packed_ycbcr: bool,
+    mode: ChunkMode,
+) -> CoreResult<Vec<u8>> {
+    let bps = spec.info.bits_per_sample_scalar();
+    let compression = spec.info.compression;
+    let fill_order = spec.info.fill_order;
+
+    match compression {
+        1 => {
+            if fill_order == 2 {
+                reverse_bits_bytes(&mut raw);
+            }
+            raw.resize(expected_usize, 0);
+            if !packed_ycbcr {
+                swap_to_host(&mut raw, bps, spec.big_endian_file);
+            }
+            Ok(raw)
+        }
+        32773 | 2 | 3 | 32771 => {
+            if fill_order == 2 {
+                reverse_bits_bytes(&mut raw);
+            }
+            let mut decoded = vec![0u8; expected_usize];
+            match compression {
+                32773 => {
+                    unpack_packbits(&raw, &mut decoded);
+                    if !packed_ycbcr {
+                        swap_to_host(&mut decoded, bps, spec.big_endian_file);
+                    }
+                }
+                2 | 3 | 32771 => {
+                    let options_bits = spec.group3_options;
+                    if compression == 3 && options_bits & 0x1 != 0 {
+                        if chunk_w == 0 || chunk_h == 0 {
+                            return Err(TiffCoreError::InvalidArgument(
+                                "fax chunk dimensions are zero".to_string(),
+                            ));
+                        }
+                        let byte_align = options_bits & 0x4 != 0;
+                        return crate::codecs_ext::decode_fax3_2d(
+                            &raw,
+                            chunk_w * u32::from(spp_chunk),
+                            chunk_h,
+                            byte_align,
+                        );
+                    }
+                    if chunk_w == 0 || chunk_h == 0 {
+                        return Err(TiffCoreError::InvalidArgument(
+                            "fax chunk dimensions are zero".to_string(),
+                        ));
+                    }
+                    let expect_eol = compression == 3;
+                    let word_align = compression == 32771;
+                    let byte_align = compression == 2 || word_align;
+                    decode_modified_huffman(
+                        &raw,
+                        chunk_w * u32::from(spp_chunk),
+                        chunk_h,
+                        expect_eol,
+                        byte_align,
+                        word_align,
+                        &mut decoded,
+                    )?;
+                    return Ok(decoded);
+                }
+                _ => unreachable!(),
+            }
+            Ok(decoded)
+        }
+        32766 => {
+            if fill_order == 2 {
+                reverse_bits_bytes(&mut raw);
+            }
+            crate::codecs_more::decode_next(&raw, chunk_w, chunk_h, bps)
+        }
+        32809 => {
+            if fill_order == 2 {
+                reverse_bits_bytes(&mut raw);
+            }
+            crate::codecs_ext::decode_thunderscan(
+                &raw,
+                chunk_w.saturating_mul(u32::from(spp_chunk.max(1))),
+                chunk_h,
+            )
+        }
+        32909 => {
+            if fill_order == 2 {
+                reverse_bits_bytes(&mut raw);
+            }
+            let (eff_bps, eff_sf) = match spec.codec_opts.pixarlog_datafmt {
+                0 => (8, 1),
+                4 => (16, 1),
+                5 => (32, 3),
+                _ => (bps, spec.info.sample_format_scalar()),
+            };
+            let mut buf = crate::codecs_more::decode_pixarlog(
+                &raw,
+                chunk_w,
+                chunk_h,
+                spp_chunk,
+                eff_bps,
+                eff_sf,
+                spec.big_endian_file,
+            )?;
+            let predictor = effective_predictor(compression, spec.info.predictor);
+            if predictor != 1 {
+                postprocess_encoded(&mut buf, chunk_w, spp_chunk, chunk_h, eff_bps, predictor, eff_sf, false)?;
+            }
+            Ok(buf)
+        }
+        34661 => crate::codecs_jbig::decode_jbig(
+            &raw,
+            chunk_w.saturating_mul(u32::from(spp_chunk.max(1))),
+            chunk_h,
+            fill_order,
+        ),
+        34676 | 34677 => {
+            if fill_order == 2 {
+                reverse_bits_bytes(&mut raw);
+            }
+            let decoded16 = if compression == 34677 {
+                crate::codecs_ext::decode_logluv24(&raw, chunk_w, chunk_h)?
+            } else {
+                crate::codecs_ext::decode_logluv32(&raw, chunk_w, chunk_h, spp_chunk)?
+            };
+            crate::codecs_ext::convert_logluv_decoded(decoded16, spp_chunk, spec.codec_opts.sgilog_datafmt)
+        }
+        34887 => {
+            if fill_order == 2 {
+                reverse_bits_bytes(&mut raw);
+            }
+            crate::codecs_more::decode_lerc(
+                &raw,
+                chunk_w,
+                chunk_h,
+                spp_chunk,
+                spec.info.lerc_params[1],
+                expected_usize,
+            )
+        }
+        34925 => {
+            if fill_order == 2 {
+                reverse_bits_bytes(&mut raw);
+            }
+            let mut buf = crate::codecs_more::decode_lzma(&raw, expected_usize)?;
+            let sample_format = spec_sample_format(spec, chunk_index);
+            let predictor = effective_predictor(compression, spec.info.predictor);
+            postprocess_encoded(&mut buf, chunk_w, spp_chunk, chunk_h, bps, predictor, sample_format, spec.big_endian_file)?;
+            Ok(buf)
+        }
+        4 | 5 | 7 | 8 | 32946 | 50000 | 50001 => spec_decode_via_image_tiff(
+            spec,
+            zlib,
+            raw,
+            chunk_index,
+            chunk_w,
+            chunk_h,
+            spp_chunk,
+            expected_usize,
+            packed_ycbcr,
+            mode,
+            compression,
+        ),
+        other => Err(TiffCoreError::UnsupportedCompression(other)),
     }
 }
 
@@ -3891,6 +3889,184 @@ pub(crate) fn unpack_packed_ycbcr(
 /// Apply host-endian swap and predictor undo to a decoded chunk whose
 /// bytes are still in file byte order.
 #[allow(clippy::too_many_arguments)]
+fn undo_predictor_2_u8(row: &mut [u8], spp: usize) {
+    match spp {
+        1 => {
+            let mut acc = 0u8;
+            for b in row.iter_mut() {
+                acc = acc.wrapping_add(*b);
+                *b = acc;
+            }
+        }
+        3 => {
+            let mut acc = [0u8; 3];
+            for px in row.chunks_exact_mut(3) {
+                acc[0] = acc[0].wrapping_add(px[0]);
+                acc[1] = acc[1].wrapping_add(px[1]);
+                acc[2] = acc[2].wrapping_add(px[2]);
+                px[0] = acc[0];
+                px[1] = acc[1];
+                px[2] = acc[2];
+            }
+        }
+        4 => {
+            let mut acc = [0u8; 4];
+            for px in row.chunks_exact_mut(4) {
+                acc[0] = acc[0].wrapping_add(px[0]);
+                acc[1] = acc[1].wrapping_add(px[1]);
+                acc[2] = acc[2].wrapping_add(px[2]);
+                acc[3] = acc[3].wrapping_add(px[3]);
+                px[0] = acc[0];
+                px[1] = acc[1];
+                px[2] = acc[2];
+                px[3] = acc[3];
+            }
+        }
+        _ => {
+            for i in spp..row.len() {
+                row[i] = row[i].wrapping_add(row[i - spp]);
+            }
+        }
+    }
+}
+
+fn undo_predictor_2_u16(row: &mut [u8], spp: usize, samples_per_row: usize) {
+    let byte_len = samples_per_row.saturating_mul(2);
+    let slice = &mut row[..byte_len];
+    if spp == 1 {
+        let mut acc = 0u16;
+        for c in slice.chunks_exact_mut(2) {
+            acc = acc.wrapping_add(u16::from_ne_bytes([c[0], c[1]]));
+            c.copy_from_slice(&acc.to_ne_bytes());
+        }
+        return;
+    }
+    for i in spp..samples_per_row {
+        let cur = i * 2;
+        let prev = (i - spp) * 2;
+        let v = u16::from_ne_bytes([slice[cur], slice[cur + 1]])
+            .wrapping_add(u16::from_ne_bytes([slice[prev], slice[prev + 1]]));
+        slice[cur..cur + 2].copy_from_slice(&v.to_ne_bytes());
+    }
+}
+
+fn undo_predictor_2(
+    data: &mut [u8],
+    row_len: usize,
+    chunk_w: u32,
+    spp_chunk: u16,
+    chunk_h: u32,
+    bps: u16,
+    big_endian_file: bool,
+) -> CoreResult<()> {
+    if bps == 0 || bps % 8 != 0 {
+        return Err(TiffCoreError::UnsupportedPredictor(format!(
+            "Horizontal differencing \"Predictor\" not supported with {bps}-bit samples"
+        )));
+    }
+    swap_to_host(data, bps, big_endian_file);
+    let bytes_per = (bps / 8) as usize;
+    let spp = spp_chunk as usize;
+    let samples_per_row = chunk_w as usize * spp;
+    let min_row_bytes = samples_per_row * bytes_per;
+    if bps == 8 {
+        for row in data.chunks_mut(row_len.max(1)).take(chunk_h as usize) {
+            if row.len() >= min_row_bytes && spp > 0 {
+                undo_predictor_2_u8(&mut row[..min_row_bytes], spp);
+            }
+        }
+        return Ok(());
+    }
+    if bps == 16 {
+        for row in data.chunks_mut(row_len.max(1)).take(chunk_h as usize) {
+            if row.len() >= min_row_bytes && spp > 0 {
+                undo_predictor_2_u16(row, spp, samples_per_row);
+            }
+        }
+        return Ok(());
+    }
+    let mask: u64 = if bps >= 64 { u64::MAX } else { (1u64 << bps) - 1 };
+    for row in data.chunks_mut(row_len.max(1)).take(chunk_h as usize) {
+        if row.len() < min_row_bytes {
+            continue;
+        }
+        for i in spp..samples_per_row {
+            let cur_off = i * bytes_per;
+            let prev_off = (i - spp) * bytes_per;
+            let mut cur: u64 = 0;
+            let mut prev: u64 = 0;
+            for (j, &byte) in row[cur_off..cur_off + bytes_per].iter().enumerate() {
+                cur |= u64::from(byte) << (8 * j);
+            }
+            for (j, &byte) in row[prev_off..prev_off + bytes_per].iter().enumerate() {
+                prev |= u64::from(byte) << (8 * j);
+            }
+            let v = cur.wrapping_add(prev) & mask;
+            for (j, byte) in row[cur_off..cur_off + bytes_per].iter_mut().enumerate() {
+                *byte = (v >> (8 * j)) as u8;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn undo_predictor_3(
+    data: &mut [u8],
+    row_len: usize,
+    chunk_w: u32,
+    spp_chunk: u16,
+    chunk_h: u32,
+    bps: u16,
+    sample_format: u16,
+) -> CoreResult<()> {
+    if sample_format != 3 {
+        return Err(TiffCoreError::UnsupportedPredictor(
+            "Floating point \"Predictor\" not supported with non-IEEEFP data".to_string(),
+        ));
+    }
+    if bps == 0 || bps % 8 != 0 {
+        return Err(TiffCoreError::UnsupportedPredictor(format!(
+            "Floating point \"Predictor\" not supported with {bps}-bit samples"
+        )));
+    }
+    let bytes_per = (bps / 8) as usize;
+    let spp = max1(spp_chunk) as usize;
+    let samples_per_row = chunk_w as usize * spp;
+    let mut tmp = vec![0u8; row_len.max(1)];
+    let native_be = cfg!(target_endian = "big");
+    for row in data.chunks_mut(row_len.max(1)).take(chunk_h as usize) {
+        if row.len() < samples_per_row * bytes_per {
+            continue;
+        }
+        for i in spp..row.len() {
+            row[i] = row[i].wrapping_add(row[i - spp]);
+        }
+        tmp[..row.len()].copy_from_slice(row);
+        if bytes_per == 4 {
+            let p0 = &tmp[..samples_per_row];
+            let p1 = &tmp[samples_per_row..2 * samples_per_row];
+            let p2 = &tmp[2 * samples_per_row..3 * samples_per_row];
+            let p3 = &tmp[3 * samples_per_row..4 * samples_per_row];
+            for (s, dst) in row.chunks_exact_mut(4).take(samples_per_row).enumerate() {
+                let bytes = if native_be {
+                    [p0[s], p1[s], p2[s], p3[s]]
+                } else {
+                    [p3[s], p2[s], p1[s], p0[s]]
+                };
+                dst.copy_from_slice(&bytes);
+            }
+            continue;
+        }
+        for s in 0..samples_per_row {
+            for plane in 0..bytes_per {
+                let host_byte = if native_be { plane } else { bytes_per - 1 - plane };
+                row[s * bytes_per + host_byte] = tmp[plane * samples_per_row + s];
+            }
+        }
+    }
+    Ok(())
+}
+
 fn postprocess_encoded(
     data: &mut [u8],
     chunk_w: u32,
@@ -3907,81 +4083,8 @@ fn postprocess_encoded(
             swap_to_host(data, bps, big_endian_file);
             Ok(())
         }
-        2 => {
-            if bps == 0 || bps % 8 != 0 {
-                return Err(TiffCoreError::UnsupportedPredictor(format!(
-                    "Horizontal differencing \"Predictor\" not supported with {bps}-bit samples"
-                )));
-            }
-            swap_to_host(data, bps, big_endian_file);
-            let bytes_per = (bps / 8) as usize;
-            let spp = spp_chunk as usize;
-            let samples_per_row = chunk_w as usize * spp;
-            let mask: u64 = if bps >= 64 { u64::MAX } else { (1u64 << bps) - 1 };
-            for row in data.chunks_mut(row_len.max(1)).take(chunk_h as usize) {
-                if row.len() < samples_per_row * bytes_per {
-                    continue;
-                }
-                for i in spp..samples_per_row {
-                    let cur_off = i * bytes_per;
-                    let prev_off = (i - spp) * bytes_per;
-                    let mut cur: u64 = 0;
-                    let mut prev: u64 = 0;
-                    for (j, &byte) in row[cur_off..cur_off + bytes_per].iter().enumerate() {
-                        cur |= u64::from(byte) << (8 * j);
-                    }
-                    for (j, &byte) in row[prev_off..prev_off + bytes_per].iter().enumerate() {
-                        prev |= u64::from(byte) << (8 * j);
-                    }
-                    let v = cur.wrapping_add(prev) & mask;
-                    for (j, byte) in row[cur_off..cur_off + bytes_per].iter_mut().enumerate() {
-                        *byte = (v >> (8 * j)) as u8;
-                    }
-                }
-            }
-            Ok(())
-        }
-        3 => {
-            if sample_format != 3 {
-                return Err(TiffCoreError::UnsupportedPredictor(
-                    "Floating point \"Predictor\" not supported with non-IEEEFP data".to_string(),
-                ));
-            }
-            if bps == 0 || bps % 8 != 0 {
-                return Err(TiffCoreError::UnsupportedPredictor(format!(
-                    "Floating point \"Predictor\" not supported with {bps}-bit samples"
-                )));
-            }
-            let bytes_per = (bps / 8) as usize;
-            let spp = max1(spp_chunk) as usize;
-            let samples_per_row = chunk_w as usize * spp;
-            for row in data.chunks_mut(row_len.max(1)).take(chunk_h as usize) {
-                if row.len() < samples_per_row * bytes_per {
-                    continue;
-                }
-                // Cumulative undo in the plane-major encoded stream.
-                for i in spp..row.len() {
-                    row[i] = row[i].wrapping_add(row[i - spp]);
-                }
-                let tmp = row.to_vec();
-                // Predictor-3 planes are ordered most-significant byte
-                // first, independent of file byte order.  Place each
-                // plane byte at its host-order byte position directly.
-                let native_be = cfg!(target_endian = "big");
-                for s in 0..samples_per_row {
-                    for plane in 0..bytes_per {
-                        let host_byte = if native_be {
-                            plane
-                        } else {
-                            bytes_per - 1 - plane
-                        };
-                        row[s * bytes_per + host_byte] = tmp[plane * samples_per_row + s];
-                    }
-                }
-            }
-            let _ = big_endian_file;
-            Ok(())
-        }
+        2 => undo_predictor_2(data, row_len, chunk_w, spp_chunk, chunk_h, bps, big_endian_file),
+        3 => undo_predictor_3(data, row_len, chunk_w, spp_chunk, chunk_h, bps, sample_format),
         other => Err(TiffCoreError::UnsupportedPredictor(format!(
             "\"Predictor\" value {other} not supported"
         ))),
@@ -4023,13 +4126,6 @@ fn decode_deflate_into(dec: &mut flate2::Decompress, raw: &[u8], out: &mut [u8])
     Ok(())
 }
 
-fn decode_deflate(raw: &[u8], expected: usize) -> CoreResult<Vec<u8>> {
-    let mut out = vec![0u8; expected];
-    let mut dec = flate2::Decompress::new(true);
-    decode_deflate_into(&mut dec, raw, &mut out)?;
-    Ok(out)
-}
-
 fn decode_zstd_into(raw: &[u8], out: &mut [u8]) -> CoreResult<()> {
     use std::io::Read;
     let expected = out.len();
@@ -4051,12 +4147,6 @@ fn decode_zstd_into(raw: &[u8], out: &mut [u8]) -> CoreResult<()> {
         out[pos..expected].fill(0);
     }
     Ok(())
-}
-
-fn decode_zstd(raw: &[u8], expected: usize) -> CoreResult<Vec<u8>> {
-    let mut out = vec![0u8; expected];
-    decode_zstd_into(raw, &mut out)?;
-    Ok(out)
 }
 
 #[repr(C)]
