@@ -786,7 +786,11 @@ pub extern "C" fn tiff_ffi_set_field_meta(
         }
         let handle = unsafe { &*tif };
 
-        // Pseudo-tags (JPEGQUALITY, JPEGCOLORMODE, ZIPQUALITY, etc.).
+        // Pseudo-tags (JPEGQUALITY, JPEGCOLORMODE, ZIPQUALITY, LERC_*, etc.).
+        if tag == 65567 {
+            unsafe { (*out).kind = SET_F64 };
+            return;
+        }
         if (65537..=65599).contains(&tag) {
             unsafe { (*out).kind = SET_I32 };
             return;

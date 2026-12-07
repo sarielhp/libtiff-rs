@@ -439,6 +439,40 @@ pub(crate) fn write_chunk_at<W: Read + Write + Seek>(
     Ok((offset, count))
 }
 
+/// Codec tuning options used when encoding or decoding chunks.
+#[derive(Debug, Clone, Copy)]
+pub struct EncodeCodecOptions {
+    pub zip_quality: i32,
+    pub jpeg_quality: i32,
+    pub jpeg_color_mode: i32,
+    pub lzma_preset: i32,
+    pub zstd_level: i32,
+    pub pixarlog_quality: i32,
+    pub pixarlog_datafmt: i32,
+    pub sgilog_datafmt: i32,
+    pub lerc_version: u32,
+    pub lerc_add_comp: u32,
+    pub lerc_max_z_error: f64,
+}
+
+impl Default for EncodeCodecOptions {
+    fn default() -> Self {
+        Self {
+            zip_quality: 6,
+            jpeg_quality: 75,
+            jpeg_color_mode: 0,
+            lzma_preset: 6,
+            zstd_level: 3,
+            pixarlog_quality: 6,
+            pixarlog_datafmt: -1,
+            sgilog_datafmt: 1,
+            lerc_version: 4,
+            lerc_add_comp: 0,
+            lerc_max_z_error: 0.0,
+        }
+    }
+}
+
 /// Apply predictor/endian/FillOrder preprocessing and compress one strip or tile.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn encode_chunk(
@@ -448,9 +482,7 @@ pub(crate) fn encode_chunk(
     spp_chunk: u16,
     info: &DirectoryInfo,
     big_endian: bool,
-    zip_quality: i32,
-    jpeg_quality: i32,
-    jpeg_color_mode: i32,
+    opts: &EncodeCodecOptions,
 ) -> CoreResult<Vec<u8>> {
     let compression = info.compression;
     let bps = info.bits_per_sample_scalar();
@@ -465,60 +497,103 @@ pub(crate) fn encode_chunk(
         apply_fp_predictor(&mut work, chunk_w, spp_chunk, chunk_h, bps, sample_format, row_len)?;
     }
 
-    if predictor != 3 {
+    if predictor != 3 && !matches!(compression, 32909 | 34676 | 34677 | 34887) {
         // Re-use host<->file byte swap (swap is self-inverse).
         swap_to_host(&mut work, bps, big_endian);
     }
 
+    let width_bits = chunk_w.saturating_mul(u32::from(max1(spp_chunk)));
+    let spp_c = max1(spp_chunk);
     let mut compressed = match compression {
         1 => work,
-        2 => crate::codecs_ext::encode_ccitt_rle(
-            &work,
-            chunk_w.saturating_mul(u32::from(max1(spp_chunk))),
-            chunk_h,
-            bps,
-        )?,
-        3 => crate::codecs_ext::encode_fax3(
-            &work,
-            chunk_w.saturating_mul(u32::from(max1(spp_chunk))),
-            chunk_h,
-            bps,
-        )?,
+        2 => crate::codecs_ext::encode_ccitt_rle(&work, width_bits, chunk_h, bps)?,
+        32771 => crate::codecs_ext::encode_ccitt_rlew(&work, width_bits, chunk_h, bps)?,
+        3 => {
+            if info.group3_options & 0x1 != 0 {
+                crate::codecs_ext::encode_fax3_2d(
+                    &work,
+                    width_bits,
+                    chunk_h,
+                    bps,
+                    info.group3_options & 0x4 != 0,
+                )?
+            } else {
+                crate::codecs_ext::encode_fax3(&work, width_bits, chunk_h, bps)?
+            }
+        }
+        32766 => crate::codecs_more::encode_next(&work, chunk_w, chunk_h, bps)?,
         32773 => encode_packbits(&work, row_len),
         5 => encode_lzw_msb(&work)?,
-        8 | 32946 => encode_deflate(&work, zip_quality)?,
-        50000 => zstd::stream::encode_all(work.as_slice(), 3)
+        8 | 32946 => encode_deflate(&work, opts.zip_quality)?,
+        50000 => zstd::stream::encode_all(work.as_slice(), opts.zstd_level.clamp(1, 22))
             .map_err(|e| TiffCoreError::Decode(format!("zstd encode failed: {e}")))?,
-        50001 => crate::codecs_ext::encode_webp(&work, chunk_w, chunk_h, max1(spp_chunk), bps)?,
-        4 => encode_fax4(
-            &work,
-            chunk_w.saturating_mul(u32::from(max1(spp_chunk))),
-            chunk_h,
-            bps,
-        )?,
+        50001 => crate::codecs_ext::encode_webp(&work, chunk_w, chunk_h, spp_c, bps)?,
+        4 => encode_fax4(&work, width_bits, chunk_h, bps)?,
+        34661 => crate::codecs_jbig::encode_jbig(&work, width_bits, chunk_h, bps, info.fill_order)?,
         7 => {
-            let convert_rgb_to_ycbcr = info.photometric == Some(6) && jpeg_color_mode == 1;
+            let convert_rgb_to_ycbcr = info.photometric == Some(6) && opts.jpeg_color_mode == 1;
             crate::jpeg_encode::encode_jpeg(
                 &work,
                 chunk_w,
                 chunk_h,
-                max1(spp_chunk),
+                spp_c,
                 bps,
-                jpeg_quality,
+                opts.jpeg_quality,
                 convert_rgb_to_ycbcr,
             )?
         }
+        32909 => {
+            let (eff_bps, eff_sf) = match opts.pixarlog_datafmt {
+                0 => (8, 1),
+                4 => (16, 1),
+                5 => (32, 3),
+                _ => (bps, sample_format),
+            };
+            crate::codecs_more::encode_pixarlog(
+                &work,
+                chunk_w,
+                chunk_h,
+                spp_c,
+                eff_bps,
+                eff_sf,
+                big_endian,
+                opts.pixarlog_quality,
+            )?
+        }
+        34676 => crate::codecs_ext::encode_logluv32(
+            &work,
+            chunk_w,
+            chunk_h,
+            spp_c,
+            opts.sgilog_datafmt,
+        )?,
+        34677 => {
+            crate::codecs_ext::encode_logluv24(&work, chunk_w, chunk_h, opts.sgilog_datafmt)?
+        }
+        34925 => crate::codecs_more::encode_lzma(&work, opts.lzma_preset)?,
+        34887 => crate::codecs_more::encode_lerc(
+            &work,
+            chunk_w,
+            chunk_h,
+            spp_c,
+            bps,
+            sample_format,
+            opts.lerc_max_z_error,
+            opts.lerc_add_comp,
+            opts.zip_quality,
+            opts.zstd_level,
+        )?,
         other => return Err(TiffCoreError::UnsupportedCompression(other)),
     };
 
-    if info.fill_order == 2 && compression != 7 {
+    if info.fill_order == 2 && !matches!(compression, 7 | 34661) {
         reverse_bits_bytes(&mut compressed);
     }
     Ok(compressed)
 }
 
 fn effective_write_predictor(compression: u16, predictor: Option<u16>) -> u16 {
-    if matches!(compression, 5 | 8 | 32946 | 50000) {
+    if crate::codec_query::is_predictor_capable(compression) {
         predictor.unwrap_or(1)
     } else {
         1
@@ -1284,14 +1359,22 @@ fn ensure_mandatory_tags(
     geometry: &ImageGeometry,
 ) {
     let spp = info.samples_per_pixel.max(1);
-    if !tags.contains_key(&258) {
+    if matches!(info.compression, 34676 | 34677) {
+        let log_spp = if info.photometric == Some(32844) { 1usize } else { 3usize };
+        tags.insert(258, TagValue::U16Slice(vec![16; log_spp]));
+        tags.insert(277, TagValue::U16(log_spp as u16));
+        tags.insert(339, TagValue::U16Slice(vec![2; log_spp]));
+    } else if info.compression == 32909 {
+        tags.insert(258, TagValue::U16Slice(vec![8; spp as usize]));
+        tags.insert(339, TagValue::U16Slice(vec![1; spp as usize]));
+    } else if !tags.contains_key(&258) {
         tags.insert(258, TagValue::U16Slice(vec![info.bits_per_sample_scalar(); spp as usize]));
     } else if spp > 1 {
         if let Some(TagValue::U16(b)) = tags.get(&258).cloned() {
             tags.insert(258, TagValue::U16Slice(vec![b; spp as usize]));
         }
     }
-    if spp > 1 {
+    if !matches!(info.compression, 32909 | 34676 | 34677) && spp > 1 {
         if let Some(TagValue::U16(sf)) = tags.get(&339).cloned() {
             tags.insert(339, TagValue::U16Slice(vec![sf; spp as usize]));
         }

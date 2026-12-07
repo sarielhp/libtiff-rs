@@ -33,7 +33,7 @@ use crate::codec_query::is_predictor_capable;
 use crate::encode::{
     encode_chunk, estimate_ifd_alloc_sizes, patch_strile_arrays_in_ifd, probe_ifd_slot,
     read_link_target, refresh_write_snapshot, scan_chain_links, scan_ifd_chain, write_chunk_at,
-    write_custom_ifd, write_ifd, write_link, TiffWriteState, WriteOpenMode,
+    write_custom_ifd, write_ifd, write_link, EncodeCodecOptions, TiffWriteState, WriteOpenMode,
 };
 use crate::error::{CoreResult, OpenOptions, TiffCoreError};
 use crate::fields::{FieldInfo, FieldRegistry, TiffDataType};
@@ -73,6 +73,7 @@ const T_REFERENCEBLACKWHITE: u32 = 532;
 const T_EXIFIFD: u32 = 34665;
 const T_GPSIFD: u32 = 34853;
 const T_SUBIFD: u32 = 330;
+const T_LERCPARAMS: u32 = 50674;
 
 /// Names of standard fields that libtiff registers with `FIELD_CUSTOM`
 /// (used for `TIFFGetTagListCount`/`TIFFGetTagListEntry` semantics).
@@ -168,6 +169,10 @@ pub struct DirectoryInfo {
     pub tile_byte_counts: Vec<u64>,
     /// Whether tile offsets are present.
     pub is_tiled: bool,
+    /// `Group3Options` / `T4Options` bitmask (292).
+    pub group3_options: u32,
+    /// `LercParameters` `[version, additional_compression]` (50674).
+    pub lerc_params: [u32; 2],
     /// Tag numbers present in this directory, ascending.
     pub present_tags: Vec<u32>,
 }
@@ -335,6 +340,7 @@ pub struct TiffDocument<R: Read + Seek> {
     big_endian_file: bool,
     bigtiff_file: bool,
     jpeg_color_mode: i32,
+    codec_opts: EncodeCodecOptions,
     /// Tags that arrived via `read_custom_directory` field info.
     custom_tags: HashSet<u32>,
     /// Active custom field definitions while writing a custom/EXIF/GPS directory.
@@ -426,12 +432,14 @@ impl<R: Read + Seek> TiffDocument<R> {
                 big_endian_file: chain.mode.big_endian,
                 bigtiff_file: chain.mode.bigtiff,
                 jpeg_color_mode: 0,
+                codec_opts: EncodeCodecOptions::default(),
                 custom_tags: HashSet::new(),
                 active_custom_fields: Vec::new(),
                 has_chain_cycle: chain.has_cycle,
                 custom_chain_seen: HashSet::new(),
                 custom_loop_sources: HashSet::new(),
             };
+            doc.sync_sgilog_format();
             let ifd_alloc = (doc.info.present_tags.len() as u64)
                 .saturating_mul(12)
                 .max(12);
@@ -464,6 +472,7 @@ impl<R: Read + Seek> TiffDocument<R> {
             big_endian_file,
             bigtiff_file,
             jpeg_color_mode: 0,
+            codec_opts: EncodeCodecOptions::default(),
             custom_tags: HashSet::new(),
             active_custom_fields: Vec::new(),
             has_chain_cycle: false,
@@ -547,6 +556,7 @@ impl<R: Read + Seek> TiffDocument<R> {
             big_endian_file,
             bigtiff_file,
             jpeg_color_mode: 0,
+            codec_opts: EncodeCodecOptions::default(),
             custom_tags: HashSet::new(),
             active_custom_fields: Vec::new(),
             has_chain_cycle: false,
@@ -655,6 +665,7 @@ impl<R: Read + Seek> TiffDocument<R> {
     /// Set `TIFFTAG_JPEGCOLORMODE` (`0` = raw YCbCr, `1` = `JPEGCOLORMODE_RGB`).
     pub fn set_jpeg_color_mode(&mut self, mode: i32) {
         self.jpeg_color_mode = mode;
+        self.codec_opts.jpeg_color_mode = mode;
         self.geometry.upsampled =
             mode == 1 && self.info.compression == 7 && self.info.photometric == Some(6);
         self.scanline_cache = None;
@@ -663,6 +674,35 @@ impl<R: Read + Seek> TiffDocument<R> {
     /// Current `TIFFTAG_JPEGCOLORMODE` value.
     pub fn jpeg_color_mode(&self) -> i32 {
         self.jpeg_color_mode
+    }
+
+    fn apply_effective_sample_format(&mut self, eff_bps: u16, eff_sf: u16) {
+        if let Some(st) = self.write_state.as_mut() {
+            st.tags.insert(T_BITSPERSAMPLE, TagValue::U16(eff_bps));
+            st.tags.insert(T_SAMPLEFORMAT, TagValue::U16(eff_sf));
+            self.sync_write_snapshot();
+            self.scanline_cache = None;
+            return;
+        }
+        let spp = usize::from(self.info.samples_per_pixel.max(1));
+        self.geometry.bits_per_sample = eff_bps;
+        self.info.bits_per_sample = vec![eff_bps; spp];
+        self.info.sample_format = vec![eff_sf; spp];
+        self.tag_map.insert(T_BITSPERSAMPLE as u16, TagValue::U16(eff_bps));
+        self.tag_map.insert(T_SAMPLEFORMAT as u16, TagValue::U16(eff_sf));
+        self.scanline_cache = None;
+    }
+
+    fn sync_sgilog_format(&mut self) {
+        if !matches!(self.info.compression, 34676 | 34677) || self.write_state.is_some() {
+            return;
+        }
+        let (eff_bps, eff_sf) = match self.codec_opts.sgilog_datafmt {
+            0 => (32u16, 3u16),
+            3 => (8u16, 1u16),
+            _ => (16u16, 2u16),
+        };
+        self.apply_effective_sample_format(eff_bps, eff_sf);
     }
 
     // ---- geometry conveniences (delegate to crate::geometry) ----
@@ -886,6 +926,7 @@ impl<R: Read + Seek> TiffDocument<R> {
         self.info = info;
         self.tag_map = tag_map;
         self.main_index = state.dir_index;
+        self.sync_sgilog_format();
     }
 
     fn scan_write_tail_links(&mut self) -> (Vec<(u64, u64, u64, u64)>, Option<u64>) {
@@ -1625,8 +1666,10 @@ impl<R: Read + Seek> TiffDocument<R> {
         }
         self.mode = DirMode::Main;
         self.jpeg_color_mode = 0;
+        self.codec_opts.sgilog_datafmt = 1;
         self.custom_tags.clear();
         self.scanline_cache = None;
+        self.sync_sgilog_format();
         self.warn_unknown_tags();
     }
 
@@ -1889,7 +1932,7 @@ impl<R: Read + Seek> TiffDocument<R> {
         let fill_order = self.info.fill_order;
 
         match compression {
-            1 | 32773 | 2 | 3 => {
+            1 | 32773 | 2 | 3 | 32771 => {
                 if fill_order == 2 {
                     reverse_bits_bytes(&mut raw);
                 }
@@ -1908,7 +1951,7 @@ impl<R: Read + Seek> TiffDocument<R> {
                             swap_to_host(&mut decoded, bps, self.big_endian_file);
                         }
                     }
-                    2 | 3 => {
+                    2 | 3 | 32771 => {
                         let options_bits = self
                             .values
                             .get(&T_GROUP3OPTIONS)
@@ -1934,13 +1977,16 @@ impl<R: Read + Seek> TiffDocument<R> {
                             ));
                         }
                         let expect_eol = compression == 3;
-                        let byte_align = compression == 2 || (options_bits & 0x4 != 0);
+                        let word_align = compression == 32771;
+                        let byte_align =
+                            compression == 2 || word_align || (options_bits & 0x4 != 0);
                         decode_modified_huffman(
                             &raw,
                             chunk_w * u32::from(spp_chunk),
                             chunk_h,
                             expect_eol,
                             byte_align,
+                            word_align,
                             &mut decoded,
                         )?;
                         return Ok(decoded);
@@ -1948,6 +1994,12 @@ impl<R: Read + Seek> TiffDocument<R> {
                     _ => unreachable!(),
                 }
                 Ok(decoded)
+            }
+            32766 => {
+                if fill_order == 2 {
+                    reverse_bits_bytes(&mut raw);
+                }
+                crate::codecs_more::decode_next(&raw, chunk_w, chunk_h, bps)
             }
             32809 => {
                 if fill_order == 2 {
@@ -1959,15 +2011,98 @@ impl<R: Read + Seek> TiffDocument<R> {
                     chunk_h,
                 )
             }
+            32909 => {
+                if fill_order == 2 {
+                    reverse_bits_bytes(&mut raw);
+                }
+                let (eff_bps, eff_sf) = match self.codec_opts.pixarlog_datafmt {
+                    0 => (8, 1),
+                    4 => (16, 1),
+                    5 => (32, 3),
+                    _ => (bps, self.info.sample_format_scalar()),
+                };
+                let mut buf = crate::codecs_more::decode_pixarlog(
+                    &raw,
+                    chunk_w,
+                    chunk_h,
+                    spp_chunk,
+                    eff_bps,
+                    eff_sf,
+                    self.big_endian_file,
+                )?;
+                let predictor = effective_predictor(compression, self.info.predictor);
+                if predictor != 1 {
+                    postprocess_encoded(
+                        &mut buf,
+                        chunk_w,
+                        spp_chunk,
+                        chunk_h,
+                        eff_bps,
+                        predictor,
+                        eff_sf,
+                        false,
+                    )?;
+                }
+                Ok(buf)
+            }
+            34661 => crate::codecs_jbig::decode_jbig(
+                &raw,
+                chunk_w.saturating_mul(u32::from(spp_chunk.max(1))),
+                chunk_h,
+                fill_order,
+            ),
             34676 | 34677 => {
                 if fill_order == 2 {
                     reverse_bits_bytes(&mut raw);
                 }
-                if compression == 34677 {
-                    crate::codecs_ext::decode_logluv24(&raw, chunk_w, chunk_h)
+                let decoded16 = if compression == 34677 {
+                    crate::codecs_ext::decode_logluv24(&raw, chunk_w, chunk_h)?
                 } else {
-                    crate::codecs_ext::decode_logluv32(&raw, chunk_w, chunk_h, spp_chunk)
+                    crate::codecs_ext::decode_logluv32(&raw, chunk_w, chunk_h, spp_chunk)?
+                };
+                crate::codecs_ext::convert_logluv_decoded(
+                    decoded16,
+                    spp_chunk,
+                    self.codec_opts.sgilog_datafmt,
+                )
+            }
+            34887 => {
+                if fill_order == 2 {
+                    reverse_bits_bytes(&mut raw);
                 }
+                crate::codecs_more::decode_lerc(
+                    &raw,
+                    chunk_w,
+                    chunk_h,
+                    spp_chunk,
+                    self.info.lerc_params[1],
+                    expected_usize,
+                )
+            }
+            34925 => {
+                if fill_order == 2 {
+                    reverse_bits_bytes(&mut raw);
+                }
+                let mut buf = crate::codecs_more::decode_lzma(&raw, expected_usize)?;
+                let sample_format = if self.info.planar_config == 2 {
+                    let spp_plane = self.strips_per_plane();
+                    let plane = if spp_plane == 0 { 0 } else { chunk_index / spp_plane };
+                    self.info.sample_format_at(plane as usize)
+                } else {
+                    self.info.sample_format_scalar()
+                };
+                let predictor = effective_predictor(compression, self.info.predictor);
+                postprocess_encoded(
+                    &mut buf,
+                    chunk_w,
+                    spp_chunk,
+                    chunk_h,
+                    bps,
+                    predictor,
+                    sample_format,
+                    self.big_endian_file,
+                )?;
+                Ok(buf)
             }
             4 | 5 | 7 | 8 | 32946 | 50000 | 50001 => self.decode_via_image_tiff(
                 raw,
@@ -2081,8 +2216,8 @@ impl<R: Read + Seek> TiffDocument<R> {
         }
 
         // libtiff bit-reverses the stored (compressed) bytes when
-        // FillOrder=2, for every codec except JPEG (TIFF_NOBITREV).
-        if fill_order == 2 && compression != 7 {
+        // FillOrder=2, for every codec except JPEG and JBIG (TIFF_NOBITREV).
+        if fill_order == 2 && !matches!(compression, 7 | 34661) {
             reverse_bits_bytes(&mut raw);
         }
         // Standard TIFF LZW is MSB-first with TIFF size-switch; old-style LZW
@@ -2330,6 +2465,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             big_endian_file: parsed.big_endian,
             bigtiff_file: parsed.bigtiff,
             jpeg_color_mode: 0,
+            codec_opts: EncodeCodecOptions::default(),
             custom_tags: HashSet::new(),
             active_custom_fields: Vec::new(),
             has_chain_cycle: false,
@@ -2374,6 +2510,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             big_endian_file: chain.mode.big_endian,
             bigtiff_file: chain.mode.bigtiff,
             jpeg_color_mode: 0,
+            codec_opts: EncodeCodecOptions::default(),
             custom_tags: HashSet::new(),
             active_custom_fields: Vec::new(),
             has_chain_cycle: false,
@@ -2416,6 +2553,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             big_endian_file: chain.mode.big_endian,
             bigtiff_file: chain.mode.bigtiff,
             jpeg_color_mode: 0,
+            codec_opts: EncodeCodecOptions::default(),
             custom_tags: HashSet::new(),
             active_custom_fields: Vec::new(),
             has_chain_cycle: false,
@@ -2437,26 +2575,20 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
 
     /// Set a field value in the current directory (`TIFFSetField`).
     pub fn set_field(&mut self, tag: u32, value: TagValue) -> CoreResult<()> {
-        if tag == 65538 {
-            let mode = value.as_i64().unwrap_or(0) as i32;
-            self.set_jpeg_color_mode(mode);
+        if (65537..=65599).contains(&tag) {
+            self.apply_pseudo_tag(tag, &value);
             return Ok(());
         }
-        let state = self.require_write_state_mut("TIFFSetField")?;
-        match tag {
-            65537 => {
-                state.jpeg_quality = value.as_i64().unwrap_or(75) as i32;
-                return Ok(());
+        let _ = self.require_write_state_mut("TIFFSetField")?;
+        if tag == T_LERCPARAMS {
+            if let Some(vals) = value.as_u64_slice() {
+                if !vals.is_empty() {
+                    self.codec_opts.lerc_version = vals[0] as u32;
+                }
+                if vals.len() >= 2 {
+                    self.codec_opts.lerc_add_comp = vals[1] as u32;
+                }
             }
-            65548 => {
-                state.zip_quality = value.as_i64().unwrap_or(6) as i32;
-                return Ok(());
-            }
-            65539..=65547 | 65549..=65599 => {
-                // Pseudo codec option tags not written to the IFD.
-                return Ok(());
-            }
-            _ => {}
         }
         if !self.bigtiff_file {
             let field_opt = self
@@ -2506,10 +2638,93 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
         Ok(())
     }
 
+    /// Apply codec pseudo-tag options (65537..=65599) in either read or write mode.
+    fn apply_pseudo_tag(&mut self, tag: u32, value: &TagValue) {
+        match tag {
+            65537 => {
+                let q = value.as_i64().unwrap_or(75) as i32;
+                self.codec_opts.jpeg_quality = q;
+                if let Some(s) = self.write_state.as_mut() {
+                    s.jpeg_quality = q;
+                }
+            }
+            65538 => self.set_jpeg_color_mode(value.as_i64().unwrap_or(0) as i32),
+            65548 => {
+                let q = value.as_i64().unwrap_or(6) as i32;
+                self.codec_opts.zip_quality = q;
+                if let Some(s) = self.write_state.as_mut() {
+                    s.zip_quality = q;
+                }
+            }
+            65549 => {
+                let datafmt = value.as_i64().unwrap_or(-1) as i32;
+                self.codec_opts.pixarlog_datafmt = datafmt;
+                if self.info.compression == 32909 {
+                    let eff = match datafmt {
+                        0 | 1 => Some((8u16, 1u16)),
+                        2 | 4 => Some((16u16, 1u16)),
+                        3 => Some((16u16, 2u16)),
+                        5 => Some((32u16, 3u16)),
+                        _ => None,
+                    };
+                    if let Some((eff_bps, eff_sf)) = eff {
+                        self.apply_effective_sample_format(eff_bps, eff_sf);
+                    }
+                }
+            }
+            65550 => self.codec_opts.pixarlog_quality = value.as_i64().unwrap_or(6) as i32,
+            65560 => {
+                let datafmt = value.as_i64().unwrap_or(1) as i32;
+                self.codec_opts.sgilog_datafmt = datafmt;
+                if matches!(self.info.compression, 34676 | 34677) {
+                    let (eff_bps, eff_sf) = match datafmt {
+                        0 => (32u16, 3u16),
+                        3 => (8u16, 1u16),
+                        _ => (16u16, 2u16),
+                    };
+                    self.apply_effective_sample_format(eff_bps, eff_sf);
+                }
+            }
+            65562 => self.codec_opts.lzma_preset = value.as_i64().unwrap_or(6) as i32,
+            65564 => self.codec_opts.zstd_level = value.as_i64().unwrap_or(3) as i32,
+            65565 => {
+                self.codec_opts.lerc_version = value.as_u32().unwrap_or(4);
+                self.sync_lerc_params_tag();
+            }
+            65566 => {
+                self.codec_opts.lerc_add_comp = value.as_u32().unwrap_or(0);
+                self.sync_lerc_params_tag();
+            }
+            65567 => {
+                if let Some(v) = value.as_f64() {
+                    self.codec_opts.lerc_max_z_error = v;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn sync_lerc_params_tag(&mut self) {
+        if let Some(state) = self.write_state.as_mut() {
+            state.tags.insert(
+                T_LERCPARAMS,
+                TagValue::U32Slice(vec![
+                    self.codec_opts.lerc_version,
+                    self.codec_opts.lerc_add_comp,
+                ]),
+            );
+            state.dirty = true;
+            self.sync_write_snapshot();
+        }
+    }
+
     /// Set the active compression scheme (`TIFFSetCompressionScheme`).
     pub fn set_compression_scheme(&mut self, scheme: u16) -> CoreResult<()> {
         match scheme {
-            1 | 4 | 5 | 8 | 32773 | 32946 | 50000 => self.set_field(259, TagValue::U16(scheme)),
+            1 | 2 | 3 | 4 | 5 | 7 | 8 | 32766 | 32771 | 32773 | 32809 | 32909 | 32946 | 34661
+            | 34676 | 34677 | 34887 | 34925 | 50000 | 50001 => {
+                self.set_field(259, TagValue::U16(scheme))
+            }
             other => Err(TiffCoreError::UnsupportedCompression(other)),
         }
     }
@@ -2604,9 +2819,10 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             plain.resize(data_len, 0);
         }
         let big_endian = state_mut.mode.big_endian;
-        let zip_quality = state_mut.zip_quality;
-        let jpeg_quality = state_mut.jpeg_quality;
-        let jpeg_color_mode = self.jpeg_color_mode;
+        let mut opts = self.codec_opts;
+        opts.zip_quality = state_mut.zip_quality;
+        opts.jpeg_quality = state_mut.jpeg_quality;
+        opts.jpeg_color_mode = self.jpeg_color_mode;
         state_mut.cur_strip_idx = None;
         state_mut.cur_strip_data.clear();
         state_mut.cur_strip_rows_written = 0;
@@ -2618,9 +2834,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             spp_chunk,
             &self.info,
             big_endian,
-            zip_quality,
-            jpeg_quality,
-            jpeg_color_mode,
+            &opts,
         )?;
         self.commit_written_chunk(strip, &encoded, false)?;
         Ok(())
@@ -2766,6 +2980,10 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
         };
         let plain_len = (chunk_h as usize * row_len).min(data.len());
         let state = self.write_state.as_ref().unwrap();
+        let mut opts = self.codec_opts;
+        opts.zip_quality = state.zip_quality;
+        opts.jpeg_quality = state.jpeg_quality;
+        opts.jpeg_color_mode = self.jpeg_color_mode;
         let encoded = encode_chunk(
             &data[..plain_len],
             self.info.width,
@@ -2773,9 +2991,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             spp_chunk,
             &self.info,
             state.mode.big_endian,
-            state.zip_quality,
-            state.jpeg_quality,
-            self.jpeg_color_mode,
+            &opts,
         )?;
         self.commit_written_chunk(strip, &encoded, false)?;
         Ok(plain_len)
@@ -2813,6 +3029,10 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             padded
         };
         let state = self.write_state.as_ref().unwrap();
+        let mut opts = self.codec_opts;
+        opts.zip_quality = state.zip_quality;
+        opts.jpeg_quality = state.jpeg_quality;
+        opts.jpeg_color_mode = self.jpeg_color_mode;
         let encoded = encode_chunk(
             &plain,
             self.info.tile_width,
@@ -2820,9 +3040,7 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             spp_chunk,
             &self.info,
             state.mode.big_endian,
-            state.zip_quality,
-            state.jpeg_quality,
-            self.jpeg_color_mode,
+            &opts,
         )?;
         self.commit_written_chunk(tile, &encoded, false)?;
         Ok(tile_bytes)
@@ -3503,12 +3721,32 @@ fn unpack_packbits(src: &[u8], out: &mut [u8]) {
 /// Modified-Huffman (CCITT RLE / Group 3 1D) decoding via the `fax` crate's
 /// run-length code tables. Output bits are packed MSB-first (white=0,
 /// black=1), matching libtiff's fax fill routines.
+struct CountingBitReader<R> {
+    inner: R,
+    bits: usize,
+}
+
+impl<R: fax34::BitReader> fax34::BitReader for CountingBitReader<R> {
+    type Error = R::Error;
+    fn peek(&self, bits: u8) -> Option<u16> {
+        self.inner.peek(bits)
+    }
+    fn consume(&mut self, bits: u8) -> Result<(), Self::Error> {
+        self.bits += usize::from(bits);
+        self.inner.consume(bits)
+    }
+    fn bits_to_byte_boundary(&self) -> u8 {
+        self.inner.bits_to_byte_boundary()
+    }
+}
+
 fn decode_modified_huffman(
     data: &[u8],
     width: u32,
     height: u32,
     expect_eol: bool,
     byte_align: bool,
+    word_align: bool,
     out: &mut [u8],
 ) -> CoreResult<()> {
     use fax34::BitReader;
@@ -3520,11 +3758,15 @@ fn decode_modified_huffman(
     padded.extend_from_slice(data);
     padded.extend_from_slice(&[0u8; 8]);
     let iter = padded.iter().copied().map(Ok::<u8, std::convert::Infallible>);
-    let mut reader = fax34::ByteReader::new(iter)
+    let base_reader = fax34::ByteReader::new(iter)
         .map_err(|_| TiffCoreError::Decode("fax reader init".to_string()))?;
+    let mut reader = CountingBitReader {
+        inner: base_reader,
+        bits: 0,
+    };
 
-    let eol_ahead = |reader: &fax34::ByteReader<_>| reader.peek(9) == Some(0);
-    let skip_eol = |reader: &mut fax34::ByteReader<_>| {
+    let eol_ahead = |reader: &CountingBitReader<_>| reader.peek(9) == Some(0);
+    let skip_eol = |reader: &mut CountingBitReader<_>| {
         while reader.peek(1) == Some(0) {
             if reader.consume(1).is_err() {
                 return false;
@@ -3599,10 +3841,13 @@ fn decode_modified_huffman(
         if expect_eol && !ended_by_eol && eol_ahead(&reader) {
             skip_eol(&mut reader);
         }
-        if byte_align {
+        if byte_align || word_align {
             let n = reader.bits_to_byte_boundary();
             if n > 0 {
                 let _ = reader.consume(n);
+            }
+            if word_align && ((reader.bits / 8) % 2 != 0) {
+                let _ = reader.consume(8);
             }
         }
         if eof {
@@ -3789,6 +4034,8 @@ fn empty_info(offset: u64) -> DirectoryInfo {
         tile_offsets: Vec::new(),
         tile_byte_counts: Vec::new(),
         is_tiled: false,
+        group3_options: 0,
+        lerc_params: [4, 0],
         present_tags: Vec::new(),
     }
 }
@@ -3881,6 +4128,15 @@ fn build_info(
     info.strip_byte_counts = u64_vec(T_STRIPBYTECOUNTS).unwrap_or_default();
     info.tile_offsets = u64_vec(T_TILEOFFSETS).unwrap_or_default();
     info.tile_byte_counts = u64_vec(T_TILEBYTECOUNTS).unwrap_or_default();
+    info.group3_options = u32_one(T_GROUP3OPTIONS).unwrap_or(0);
+    if let Some(lp) = u64_vec(T_LERCPARAMS) {
+        if !lp.is_empty() {
+            info.lerc_params[0] = lp[0] as u32;
+        }
+        if lp.len() >= 2 {
+            info.lerc_params[1] = lp[1] as u32;
+        }
+    }
     info.is_tiled = !info.tile_offsets.is_empty()
         || !info.tile_byte_counts.is_empty()
         || (info.tile_width > 0 && info.tile_length > 0 && !info.strip_offsets.is_empty());
@@ -4236,6 +4492,15 @@ pub(crate) fn build_info_from_tags(tags: &BTreeMap<u32, TagValue>) -> DirectoryI
     info.strip_byte_counts = u64_vec(T_STRIPBYTECOUNTS).unwrap_or_default();
     info.tile_offsets = u64_vec(T_TILEOFFSETS).unwrap_or_default();
     info.tile_byte_counts = u64_vec(T_TILEBYTECOUNTS).unwrap_or_default();
+    info.group3_options = u32_one(T_GROUP3OPTIONS).unwrap_or(0);
+    if let Some(lp) = u64_vec(T_LERCPARAMS) {
+        if !lp.is_empty() {
+            info.lerc_params[0] = lp[0] as u32;
+        }
+        if lp.len() >= 2 {
+            info.lerc_params[1] = lp[1] as u32;
+        }
+    }
     info.is_tiled = info.tile_width > 0
         || info.tile_length > 0
         || !info.tile_offsets.is_empty()

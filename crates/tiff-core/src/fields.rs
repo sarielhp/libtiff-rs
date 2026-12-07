@@ -450,6 +450,7 @@ pub static STANDARD_FIELDS: &[FieldInfo] = &[
     FieldInfo { tag: 37439, read_count: 1, write_count: 1, field_type: TiffDataType::Double, setget: TiffSetGetFieldType::Double, pass_count: false, ok_to_change: false, name: "StoNits" }, // TIFFTAG_STONITS [tiffFields]
     FieldInfo { tag: 37724, read_count: -3, write_count: -3, field_type: TiffDataType::Undefined, setget: TiffSetGetFieldType::C32Uint8, pass_count: true, ok_to_change: true, name: "Adobe Photoshop Document Data Block" }, // TIFFTAG_IMAGESOURCEDATA [tiffFields]
     FieldInfo { tag: 40965, read_count: 1, write_count: 1, field_type: TiffDataType::Ifd8, setget: TiffSetGetFieldType::Ifd8, pass_count: false, ok_to_change: false, name: "InteroperabilityIFDOffset" }, // TIFFTAG_INTEROPERABILITYIFD [tiffFields]
+    FieldInfo { tag: 50674, read_count: -3, write_count: -3, field_type: TiffDataType::Long, setget: TiffSetGetFieldType::C32Uint32, pass_count: true, ok_to_change: true, name: "LercParameters" }, // TIFFTAG_LERC_PARAMETERS [lercFields]
     FieldInfo { tag: 50706, read_count: 4, write_count: 4, field_type: TiffDataType::Byte, setget: TiffSetGetFieldType::C0Uint8, pass_count: false, ok_to_change: true, name: "DNGVersion" }, // TIFFTAG_DNGVERSION [tiffFields]
     FieldInfo { tag: 50707, read_count: 4, write_count: 4, field_type: TiffDataType::Byte, setget: TiffSetGetFieldType::C0Uint8, pass_count: false, ok_to_change: true, name: "DNGBackwardVersion" }, // TIFFTAG_DNGBACKWARDVERSION [tiffFields]
     FieldInfo { tag: 50708, read_count: -1, write_count: -1, field_type: TiffDataType::Ascii, setget: TiffSetGetFieldType::Ascii, pass_count: false, ok_to_change: true, name: "UniqueCameraModel" }, // TIFFTAG_UNIQUECAMERAMODEL [tiffFields]
@@ -639,7 +640,19 @@ pub static STANDARD_FIELDS: &[FieldInfo] = &[
     FieldInfo { tag: 65537, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Int, pass_count: false, ok_to_change: true, name: "" }, // TIFFTAG_JPEGQUALITY [jpegFields pseudo]
     FieldInfo { tag: 65538, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Int, pass_count: false, ok_to_change: true, name: "" }, // TIFFTAG_JPEGCOLORMODE [jpegFields pseudo]
     FieldInfo { tag: 65539, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Int, pass_count: false, ok_to_change: false, name: "" }, // TIFFTAG_JPEGTABLESMODE [jpegFields pseudo]
+    FieldInfo { tag: 65548, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Int, pass_count: false, ok_to_change: true, name: "" }, // TIFFTAG_ZIPQUALITY [zipFields pseudo]
+    FieldInfo { tag: 65549, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Int, pass_count: false, ok_to_change: false, name: "" }, // TIFFTAG_PIXARLOGDATAFMT [pixarlogFields pseudo]
+    FieldInfo { tag: 65550, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Int, pass_count: false, ok_to_change: false, name: "" }, // TIFFTAG_PIXARLOGQUALITY [pixarlogFields pseudo]
+    FieldInfo { tag: 65560, read_count: 0, write_count: 0, field_type: TiffDataType::Short, setget: TiffSetGetFieldType::Int, pass_count: false, ok_to_change: false, name: "SGILogDataFmt" }, // TIFFTAG_SGILOGDATAFMT [luvFields pseudo]
+    FieldInfo { tag: 65562, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Int, pass_count: false, ok_to_change: true, name: "LZMA2 Compression Preset" }, // TIFFTAG_LZMAPRESET [lzmaFields pseudo]
     FieldInfo { tag: 65563, read_count: 0, write_count: 0, field_type: TiffDataType::Short, setget: TiffSetGetFieldType::Undefined, pass_count: false, ok_to_change: true, name: "PerSample" }, // TIFFTAG_PERSAMPLE [tiffFields pseudo]
+    FieldInfo { tag: 65564, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Int, pass_count: false, ok_to_change: true, name: "ZSTD zstd_compress_level" }, // TIFFTAG_ZSTD_LEVEL [zstdFields pseudo]
+    FieldInfo { tag: 65565, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Uint32, pass_count: false, ok_to_change: false, name: "LercVersion" }, // TIFFTAG_LERC_VERSION [lercFields pseudo]
+    FieldInfo { tag: 65566, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Uint32, pass_count: false, ok_to_change: false, name: "LercAdditionalCompression" }, // TIFFTAG_LERC_ADD_COMPRESSION [lercFields pseudo]
+    FieldInfo { tag: 65567, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Double, pass_count: false, ok_to_change: true, name: "LercMaximumError" }, // TIFFTAG_LERC_MAXZERROR [lercFields pseudo]
+    FieldInfo { tag: 65568, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Int, pass_count: false, ok_to_change: false, name: "WEBP quality" }, // TIFFTAG_WEBP_LEVEL [webpFields pseudo]
+    FieldInfo { tag: 65569, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Int, pass_count: false, ok_to_change: false, name: "WEBP lossless/lossy" }, // TIFFTAG_WEBP_LOSSLESS [webpFields pseudo]
+    FieldInfo { tag: 65570, read_count: 0, write_count: 0, field_type: TiffDataType::Any, setget: TiffSetGetFieldType::Int, pass_count: false, ok_to_change: false, name: "WEBP exact lossless" }, // TIFFTAG_WEBP_LOSSLESS_EXACT [webpFields pseudo]
 ];
 
 /// The standard field table.
@@ -893,8 +906,8 @@ mod tests {
     #[test]
     fn standard_registry_contents() {
         let reg = FieldRegistry::standard();
-        assert_eq!(reg.len(), 282);
-        assert_eq!(standard_fields().len(), 282);
+        assert_eq!(reg.len(), 295);
+        assert_eq!(standard_fields().len(), 295);
 
         let w = reg.field_with_tag(256).unwrap();
         assert_eq!(w.name, "ImageWidth");

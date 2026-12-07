@@ -420,17 +420,22 @@ fn defaulted_tags_custom_fields_and_codecs() {
         )]);
     });
     assert!(doc.field_registry().field_with_name("ExtenderTag").is_some());
-    // Codec configuration: required set enabled, OJPEG (6) disabled.
-    for scheme in [1u16, 2, 3, 4, 5, 7, 8, 32773, 32946, 50000, 50001] {
+    // Codec configuration: all 20 codecs enabled, OJPEG (6) disabled.
+    for scheme in [
+        1u16, 2, 3, 4, 5, 7, 8, 32766, 32771, 32773, 32809, 32909, 32946, 34661, 34676, 34677,
+        34887, 34925, 50000, 50001,
+    ] {
         assert!(is_codec_configured(scheme), "scheme {scheme}");
     }
     assert!(!is_codec_configured(6), "OJPEG must be disabled");
-    assert!(!is_codec_configured(34925), "LZMA must be disabled");
     let mut schemes: Vec<u16> = configured_codecs().iter().map(|c| c.scheme).collect();
     schemes.sort_unstable();
     assert_eq!(
         schemes,
-        vec![1, 2, 3, 4, 5, 7, 8, 32773, 32946, 50000, 50001]
+        vec![
+            1, 2, 3, 4, 5, 7, 8, 32766, 32771, 32773, 32809, 32909, 32946, 34661, 34676, 34677,
+            34887, 34925, 50000, 50001
+        ]
     );
 }
 

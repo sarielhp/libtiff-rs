@@ -20,6 +20,8 @@
 
 pub mod codec_query;
 pub mod codecs_ext;
+pub mod codecs_jbig;
+pub mod codecs_more;
 pub mod jpeg_encode;
 pub mod decode;
 pub mod encode;

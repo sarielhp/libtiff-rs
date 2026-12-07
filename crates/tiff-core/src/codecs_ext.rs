@@ -227,30 +227,38 @@ impl ByteAlignedWriter {
         }
     }
 
+    /// Pad with zero bits to the next 16-bit word boundary.
+    fn pad_to_word(&mut self) {
+        self.pad_to_byte();
+        if self.out.len() % 2 != 0 {
+            self.out.push(0);
+        }
+    }
+
     fn finish(mut self) -> Vec<u8> {
         self.pad_to_byte();
         self.out
     }
 }
 
-/// Encode raw 1-bit samples as TIFF Compression=2 (CCITT Modified
-/// Huffman RLE).
-///
-/// Each scanline is coded with 1-D Modified Huffman runs starting with
-/// a white run (0 = white, 1 = black), with no EOL markers, and is
-/// padded with zero bits to a byte boundary. `raw` rows are packed
-/// MSB-first with `ceil(width / 8)` bytes per row.
-pub fn encode_ccitt_rle(raw: &[u8], width: u32, height: u32, bps: u16) -> CoreResult<Vec<u8>> {
+fn encode_ccitt_rle_inner(
+    raw: &[u8],
+    width: u32,
+    height: u32,
+    bps: u16,
+    word_align: bool,
+    fn_name: &str,
+) -> CoreResult<Vec<u8>> {
     if bps != 1 {
         return Err(TiffCoreError::InvalidArgument(format!(
-            "encode_ccitt_rle: bits_per_sample must be 1, got {bps}"
+            "{fn_name}: bits_per_sample must be 1, got {bps}"
         )));
     }
     let row_bytes = width.div_ceil(8) as usize;
     let expected = checked_one_bit_total(width, height)?;
     if raw.len() != expected {
         return Err(TiffCoreError::InvalidArgument(format!(
-            "encode_ccitt_rle: raw length {} does not match ceil({width}/8)*{height} = {expected}",
+            "{fn_name}: raw length {} does not match ceil({width}/8)*{height} = {expected}",
             raw.len()
         )));
     }
@@ -274,9 +282,30 @@ pub fn encode_ccitt_rle(raw: &[u8], width: u32, height: u32, bps: u16) -> CoreRe
             }
             is_white = !is_white;
         }
-        writer.pad_to_byte();
+        if word_align {
+            writer.pad_to_word();
+        } else {
+            writer.pad_to_byte();
+        }
     }
     Ok(writer.finish())
+}
+
+/// Encode raw 1-bit samples as TIFF Compression=2 (CCITT Modified
+/// Huffman RLE).
+///
+/// Each scanline is coded with 1-D Modified Huffman runs starting with
+/// a white run (0 = white, 1 = black), with no EOL markers, and is
+/// padded with zero bits to a byte boundary. `raw` rows are packed
+/// MSB-first with `ceil(width / 8)` bytes per row.
+pub fn encode_ccitt_rle(raw: &[u8], width: u32, height: u32, bps: u16) -> CoreResult<Vec<u8>> {
+    encode_ccitt_rle_inner(raw, width, height, bps, false, "encode_ccitt_rle")
+}
+
+/// Encode raw 1-bit samples as TIFF Compression=32771 (CCITT RLE/W),
+/// padding every scanline to a 16-bit word boundary.
+pub fn encode_ccitt_rlew(raw: &[u8], width: u32, height: u32, bps: u16) -> CoreResult<Vec<u8>> {
+    encode_ccitt_rle_inner(raw, width, height, bps, true, "encode_ccitt_rlew")
 }
 
 // ---------------------------------------------------------------------------
@@ -333,6 +362,170 @@ pub fn encode_fax3(raw: &[u8], width: u32, height: u32, bps: u16) -> CoreResult<
     // previous line). libtiff's Group-3 strip decoder stops after the
     // expected number of rows, so this marker is inert there.
     let _ = writer.write(fax34::maps::EOL);
+    Ok(writer.finish())
+}
+
+fn row_transitions(row: &[u8], width: u32) -> Vec<u16> {
+    let mut tr = Vec::new();
+    let mut cur_black = false;
+    for col in 0..width {
+        let bit = (row[(col / 8) as usize] >> (7 - (col % 8))) & 1 != 0;
+        if bit != cur_black {
+            tr.push(col as u16);
+            cur_black = bit;
+        }
+    }
+    tr
+}
+
+fn mr_find_b1_b2(ref_tr: &[u16], w16: u16, a0: u16, a0_black: bool, sor: bool) -> (u16, u16) {
+    if sor && !a0_black {
+        let b1 = ref_tr.first().copied().unwrap_or(w16);
+        let b2 = ref_tr.get(1).copied().unwrap_or(w16);
+        return (b1, b2);
+    }
+    for (idx, &pos) in ref_tr.iter().enumerate() {
+        let tr_to_black = idx % 2 == 0;
+        if pos > a0 && tr_to_black == !a0_black {
+            let b2 = ref_tr.get(idx + 1).copied().unwrap_or(w16);
+            return (pos, b2);
+        }
+    }
+    (w16, w16)
+}
+
+fn write_fax3_eol(writer: &mut ByteAlignedWriter, fill_bits: bool, tag_bit: u16) {
+    if fill_bits {
+        let need = (8 - ((usize::from(writer.filled) + 12) % 8)) % 8;
+        if need > 0 {
+            writer.write_bits(Bits { data: 0, len: need as u8 });
+        }
+    }
+    writer.write_bits(fax34::maps::EOL);
+    writer.write_bits(Bits { data: tag_bit, len: 1 });
+}
+
+fn encode_2d_mr_line(
+    cur_tr: &[u16],
+    ref_tr: &[u16],
+    w16: u16,
+    white_table: &[Option<Bits>],
+    black_table: &[Option<Bits>],
+    writer: &mut ByteAlignedWriter,
+) -> CoreResult<()> {
+    use fax34::maps::mode;
+    let mut a0 = 0u16;
+    let mut black = false;
+    let mut start_of_row = true;
+    let mut idx = 0usize;
+
+    let mut next_tr = |pos: u16, is_start: bool| -> (u16, u16) {
+        if is_start && cur_tr.first() == Some(&0) {
+            return (0, cur_tr.get(1).copied().unwrap_or(w16));
+        }
+        while idx < cur_tr.len() && cur_tr[idx] <= pos {
+            idx += 1;
+        }
+        let a1 = cur_tr.get(idx).copied().unwrap_or(w16);
+        let a2 = cur_tr.get(idx + 1).copied().unwrap_or(w16);
+        (a1, a2)
+    };
+
+    while a0 < w16 {
+        let (a1, a2) = next_tr(a0, start_of_row);
+        let (b1, b2) = mr_find_b1_b2(ref_tr, w16, a0, black, start_of_row);
+        if b2 < a1 {
+            if let Some(bits) = mode::encode(mode::Mode::Pass) {
+                writer.write_bits(bits);
+            }
+            a0 = b2;
+            start_of_row = false;
+        } else if a1.abs_diff(b1) <= 3 {
+            let delta = (i32::from(a1) - i32::from(b1)) as i8;
+            if let Some(bits) = mode::encode(mode::Mode::Vertical(delta)) {
+                writer.write_bits(bits);
+            }
+            a0 = a1;
+            black = !black;
+            start_of_row = false;
+        } else {
+            if let Some(bits) = mode::encode(mode::Mode::Horizontal) {
+                writer.write_bits(bits);
+            }
+            let r1 = a1 - a0;
+            let r2 = a2 - a1;
+            let (t1, t2) = if black {
+                (black_table, white_table)
+            } else {
+                (white_table, black_table)
+            };
+            write_mh_run(u32::from(r1), t1, &mut |bits| {
+                writer.write_bits(bits);
+                Ok(())
+            })?;
+            write_mh_run(u32::from(r2), t2, &mut |bits| {
+                writer.write_bits(bits);
+                Ok(())
+            })?;
+            a0 = a2;
+            start_of_row = false;
+        }
+    }
+    Ok(())
+}
+
+/// Encode raw 1-bit samples as TIFF Compression=3 with 2-D Modified READ
+/// (`GROUP3OPT_2DENCODING`), using parameter `K = 4` (every 4th row 1-D).
+pub fn encode_fax3_2d(
+    raw: &[u8],
+    width: u32,
+    height: u32,
+    bps: u16,
+    fill_bits: bool,
+) -> CoreResult<Vec<u8>> {
+    if bps != 1 {
+        return Err(TiffCoreError::InvalidArgument(format!(
+            "encode_fax3_2d: bits_per_sample must be 1, got {bps}"
+        )));
+    }
+    let w16 = u16::try_from(width)
+        .map_err(|_| TiffCoreError::InvalidGeometry("encode_fax3_2d: width exceeds u16"))?;
+    let row_bytes = width.div_ceil(8) as usize;
+    let expected = checked_one_bit_total(width, height)?;
+    if raw.len() != expected {
+        return Err(TiffCoreError::InvalidArgument(format!(
+            "encode_fax3_2d: raw length {} does not match ceil({width}/8)*{height} = {expected}",
+            raw.len()
+        )));
+    }
+
+    let (white_table, black_table) = mh_tables();
+    let mut writer = ByteAlignedWriter::new();
+    let mut ref_line = Vec::<u16>::new();
+
+    for row_idx in 0..height {
+        let row = &raw[row_idx as usize * row_bytes..(row_idx as usize + 1) * row_bytes];
+        let cur_line = row_transitions(row, width);
+        if row_idx % 4 == 0 {
+            write_fax3_eol(&mut writer, fill_bits, 1);
+            let mut is_white = true;
+            for run in scanline_runs(row, width) {
+                let tbl = if is_white { &white_table } else { &black_table };
+                write_mh_run(run, tbl, &mut |bits| {
+                    writer.write_bits(bits);
+                    Ok(())
+                })?;
+                is_white = !is_white;
+            }
+        } else {
+            write_fax3_eol(&mut writer, fill_bits, 0);
+            encode_2d_mr_line(&cur_line, &ref_line, w16, &white_table, &black_table, &mut writer)?;
+        }
+        ref_line = cur_line;
+    }
+    for _ in 0..6 {
+        write_fax3_eol(&mut writer, fill_bits, 1);
+    }
     Ok(writer.finish())
 }
 
@@ -763,41 +956,104 @@ pub fn logl16_to_y(p16: i32) -> f64 {
 }
 
 #[inline]
+fn quant_gamma2(c: f64) -> u8 {
+    if c <= 0.0 {
+        0
+    } else if c >= 1.0 {
+        255
+    } else {
+        (256.0 * c.sqrt()) as u8
+    }
+}
+
+#[inline]
 pub fn xyz_to_rgb24(x: f64, y: f64, z: f64) -> [u8; 3] {
     let r = 2.690 * x - 1.276 * y - 0.414 * z;
     let g = -1.022 * x + 1.978 * y + 0.044 * z;
     let b = 0.061 * x - 0.224 * y + 1.163 * z;
-    let quant = |c: f64| -> u8 {
-        if c <= 0.0 {
-            0
-        } else if c >= 1.0 {
-            255
-        } else {
-            (256.0 * c.sqrt()) as u8
-        }
-    };
-    [quant(r), quant(g), quant(b)]
+    [quant_gamma2(r), quant_gamma2(g), quant_gamma2(b)]
 }
 
-/// Convert a host-endian Luv48 pixel `(L16, u15, v15)` to XYZ -> 8-bit sRGB (gamma 2.0).
+/// Convert a host-endian Luv48 pixel `(L16, u15, v15)` to linear CIE `[X, Y, Z]`.
 #[inline]
-pub fn luv48_to_rgb24(l16: i16, u15: i16, v15: i16) -> [u8; 3] {
+pub fn luv48_to_xyz(l16: i16, u15: i16, v15: i16) -> [f64; 3] {
     let lum = logl16_to_y(i32::from(l16));
     if lum <= 0.0 {
-        return [0, 0, 0];
+        return [0.0, 0.0, 0.0];
     }
     let u = f64::from(u15) / 32768.0;
     let v = f64::from(v15) / 32768.0;
     let denom = 6.0 * u - 16.0 * v + 12.0;
     if denom.abs() < 1e-12 || v.abs() < 1e-12 {
-        return [0, 0, 0];
+        return [0.0, 0.0, 0.0];
     }
     let s = 1.0 / denom;
     let x = 9.0 * u * s;
     let y = 4.0 * v * s;
-    let xyz_x = x / y * lum;
-    let xyz_z = (1.0 - x - y) / y * lum;
-    xyz_to_rgb24(xyz_x, lum, xyz_z)
+    [x / y * lum, lum, (1.0 - x - y) / y * lum]
+}
+
+/// Convert a host-endian Luv48 pixel `(L16, u15, v15)` to XYZ -> 8-bit sRGB (gamma 2.0).
+#[inline]
+pub fn luv48_to_rgb24(l16: i16, u15: i16, v15: i16) -> [u8; 3] {
+    let [x, y, z] = luv48_to_xyz(l16, u15, v15);
+    if y <= 0.0 {
+        [0, 0, 0]
+    } else {
+        xyz_to_rgb24(x, y, z)
+    }
+}
+
+/// Convert decoded native 16-bit `SGILOG` / `SGILOG24` samples (`L16` or `Luv48`)
+/// according to `SGILOGDATAFMT` (`0 = FLOAT`, `1 = 16BIT`, `3 = 8BIT`).
+pub fn convert_logluv_decoded(luv16: Vec<u8>, spp: u16, datafmt: i32) -> CoreResult<Vec<u8>> {
+    match (spp, datafmt) {
+        (_, 1) => Ok(luv16),
+        (1, 0) => {
+            let mut out = Vec::with_capacity(luv16.len() * 2);
+            for c in luv16.chunks_exact(2) {
+                let y = logl16_to_y(i32::from(read_ne_i16(c))) as f32;
+                out.extend_from_slice(&y.to_ne_bytes());
+            }
+            Ok(out)
+        }
+        (1, 3) => {
+            let mut out = Vec::with_capacity(luv16.len() / 2);
+            for c in luv16.chunks_exact(2) {
+                let y = logl16_to_y(i32::from(read_ne_i16(c)));
+                out.push(quant_gamma2(y));
+            }
+            Ok(out)
+        }
+        (_, 0) => {
+            let mut out = Vec::with_capacity(luv16.len() * 2);
+            for px in luv16.chunks_exact(6) {
+                let [x, y, z] = luv48_to_xyz(
+                    read_ne_i16(&px[0..2]),
+                    read_ne_i16(&px[2..4]),
+                    read_ne_i16(&px[4..6]),
+                );
+                out.extend_from_slice(&(x as f32).to_ne_bytes());
+                out.extend_from_slice(&(y as f32).to_ne_bytes());
+                out.extend_from_slice(&(z as f32).to_ne_bytes());
+            }
+            Ok(out)
+        }
+        (_, 3) => {
+            let mut out = Vec::with_capacity(luv16.len() / 2);
+            for px in luv16.chunks_exact(6) {
+                out.extend_from_slice(&luv48_to_rgb24(
+                    read_ne_i16(&px[0..2]),
+                    read_ne_i16(&px[2..4]),
+                    read_ne_i16(&px[4..6]),
+                ));
+            }
+            Ok(out)
+        }
+        _ => Err(TiffCoreError::InvalidArgument(format!(
+            "convert_logluv_decoded: unsupported spp={spp} datafmt={datafmt}"
+        ))),
+    }
 }
 
 fn emit_luv48(out: &mut Vec<u8>, l16: i16, u15: i16, v15: i16) {
@@ -906,6 +1162,277 @@ pub fn decode_logluv32(
                 let v15 = (v * 32768.0) as i16;
                 emit_luv48(&mut out, l16, u15, v15);
             }
+        }
+    }
+    Ok(out)
+}
+
+#[inline]
+pub fn logl16_from_y(y: f64) -> i32 {
+    if y >= 1.8371976e19 {
+        return 0x7fff;
+    }
+    if y <= -1.8371976e19 {
+        return 0xffff;
+    }
+    if y > 5.4136769e-20 {
+        return (256.0 * (y.log2() + 64.0)) as i32;
+    }
+    if y < -5.4136769e-20 {
+        return (!0x7fff) | ((256.0 * ((-y).log2() + 64.0)) as i32);
+    }
+    0
+}
+
+#[inline]
+fn logl10_from_y(y: f64) -> i32 {
+    if y >= 15.742 {
+        0x3ff
+    } else if y <= 0.00024283 {
+        0
+    } else {
+        (64.0 * (y.log2() + 12.0)) as i32
+    }
+}
+
+fn oog_encode(u: f64, v: f64) -> i32 {
+    let mut best_c = UV_ROW[0].2 as i32;
+    let mut best_d2 = f64::INFINITY;
+    for (vi, &(ustart, nus, ncum)) in UV_ROW.iter().enumerate() {
+        let va = UV_VSTART + (vi as f64 + 0.5) * UV_SQSIZ;
+        for ui in 0..nus {
+            let ua = f64::from(ustart) + (f64::from(ui) + 0.5) * UV_SQSIZ;
+            let d2 = (ua - u) * (ua - u) + (va - v) * (va - v);
+            if d2 < best_d2 {
+                best_d2 = d2;
+                best_c = i32::from(ncum) + i32::from(ui);
+            }
+        }
+    }
+    best_c
+}
+
+fn uv_encode(mut u: f64, mut v: f64) -> i32 {
+    if u.is_nan() || v.is_nan() {
+        u = UV_U_NEU;
+        v = UV_V_NEU;
+    }
+    if v < UV_VSTART {
+        return oog_encode(u, v);
+    }
+    let vi_i = ((v - UV_VSTART) / UV_SQSIZ) as isize;
+    if vi_i < 0 || (vi_i as usize) >= UV_ROW.len() {
+        return oog_encode(u, v);
+    }
+    let row = UV_ROW[vi_i as usize];
+    if u < f64::from(row.0) {
+        return oog_encode(u, v);
+    }
+    let ui = ((u - f64::from(row.0)) / UV_SQSIZ) as i32;
+    if ui < 0 || ui >= i32::from(row.1) {
+        return oog_encode(u, v);
+    }
+    i32::from(row.2) + ui
+}
+
+#[inline]
+fn rgb8_to_xyz(r: u8, g: u8, b: u8) -> [f32; 3] {
+    let rl = (f64::from(r) / 255.0).powi(2);
+    let gl = (f64::from(g) / 255.0).powi(2);
+    let bl = (f64::from(b) / 255.0).powi(2);
+    let x = 0.412453 * rl + 0.357580 * gl + 0.180423 * bl;
+    let y = 0.212671 * rl + 0.715160 * gl + 0.072169 * bl;
+    let z = 0.019334 * rl + 0.119193 * gl + 0.950227 * bl;
+    [x as f32, y as f32, z as f32]
+}
+
+fn pack_luv24_from_xyz(xyz: [f32; 3]) -> u32 {
+    let le = logl10_from_y(f64::from(xyz[1]));
+    let s = f64::from(xyz[0]) + 15.0 * f64::from(xyz[1]) + 3.0 * f64::from(xyz[2]);
+    let (u, v) = if le == 0 || s <= 0.0 {
+        (UV_U_NEU, UV_V_NEU)
+    } else {
+        (4.0 * f64::from(xyz[0]) / s, 9.0 * f64::from(xyz[1]) / s)
+    };
+    let ce = uv_encode(u, v).clamp(0, 16288) as u32;
+    ((le as u32 & 0x3ff) << 14) | ce
+}
+
+fn pack_luv32_from_xyz(xyz: [f32; 3]) -> u32 {
+    let le = logl16_from_y(f64::from(xyz[1])) as u32 & 0xffff;
+    let s = f64::from(xyz[0]) + 15.0 * f64::from(xyz[1]) + 3.0 * f64::from(xyz[2]);
+    let (u, v) = if le == 0 || s <= 0.0 {
+        (UV_U_NEU, UV_V_NEU)
+    } else {
+        (4.0 * f64::from(xyz[0]) / s, 9.0 * f64::from(xyz[1]) / s)
+    };
+    let ue = if u <= 0.0 { 0 } else { (UV_SCALE * u) as i32 }.clamp(0, 255) as u32;
+    let ve = if v <= 0.0 { 0 } else { (UV_SCALE * v) as i32 }.clamp(0, 255) as u32;
+    (le << 16) | (ue << 8) | ve
+}
+
+fn encode_sgi_rle_plane(words: &[u32], shift: u32, out: &mut Vec<u8>) {
+    let mask = 0xffu32 << shift;
+    let mut i = 0usize;
+    let n = words.len();
+    while i < n {
+        let mut beg = i;
+        let mut rc = 0usize;
+        while beg < n {
+            let b = words[beg] & mask;
+            rc = 1;
+            while rc < 129 && beg + rc < n && (words[beg + rc] & mask) == b {
+                rc += 1;
+            }
+            if rc >= 3 {
+                break;
+            }
+            beg += rc;
+            rc = 0;
+        }
+        while i < beg {
+            let lit = (beg - i).min(127);
+            out.push(lit as u8);
+            for k in 0..lit {
+                out.push(((words[i + k] >> shift) & 0xff) as u8);
+            }
+            i += lit;
+        }
+        if rc >= 3 {
+            out.push((128 - 2 + rc) as u8);
+            out.push(((words[beg] >> shift) & 0xff) as u8);
+            i = beg + rc;
+        }
+    }
+}
+
+fn read_ne_i16(bytes: &[u8]) -> i16 {
+    i16::from_ne_bytes([bytes[0], bytes[1]])
+}
+
+fn read_ne_f32(bytes: &[u8]) -> f32 {
+    f32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+}
+
+/// Encode `SGILOG24` (`Compression = 34677`) according to `datafmt`:
+/// `0 = FLOAT` (XYZ `f32x3`), `1 = 16BIT` (`Luv48` `i16x3`), `3 = 8BIT` (`RGB u8x3`).
+pub fn encode_logluv24(
+    raw: &[u8],
+    width: u32,
+    height: u32,
+    datafmt: i32,
+) -> CoreResult<Vec<u8>> {
+    let npixels = (width as usize)
+        .checked_mul(height as usize)
+        .ok_or(TiffCoreError::InvalidGeometry("encode_logluv24 pixel count overflow"))?;
+    let elem_bytes = match datafmt {
+        0 => 12,
+        1 => 6,
+        3 => 3,
+        _ => {
+            return Err(TiffCoreError::InvalidArgument(format!(
+                "encode_logluv24: unsupported SGILOGDATAFMT {datafmt}"
+            )));
+        }
+    };
+    let need = npixels
+        .checked_mul(elem_bytes)
+        .ok_or(TiffCoreError::InvalidGeometry("encode_logluv24 byte size overflow"))?;
+    if raw.len() != need {
+        return Err(TiffCoreError::InvalidArgument(format!(
+            "encode_logluv24: raw length {} does not match {need}",
+            raw.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(npixels * 3);
+    for px in raw.chunks_exact(elem_bytes) {
+        let p = match datafmt {
+            0 => pack_luv24_from_xyz([read_ne_f32(&px[0..4]), read_ne_f32(&px[4..8]), read_ne_f32(&px[8..12])]),
+            3 => pack_luv24_from_xyz(rgb8_to_xyz(px[0], px[1], px[2])),
+            _ => {
+                let l16 = i32::from(read_ne_i16(&px[0..2]));
+                let u15 = f64::from(read_ne_i16(&px[2..4]));
+                let v15 = f64::from(read_ne_i16(&px[4..6]));
+                let le = if l16 <= 0 {
+                    0u32
+                } else if l16 >= (1 << 12) + 3314 {
+                    (1 << 10) - 1
+                } else {
+                    ((l16 - 3314) >> 2) as u32
+                };
+                let ce = uv_encode((u15 + 0.5) / 32768.0, (v15 + 0.5) / 32768.0).clamp(0, 16288) as u32;
+                (le << 14) | ce
+            }
+        };
+        out.push(((p >> 16) & 0xff) as u8);
+        out.push(((p >> 8) & 0xff) as u8);
+        out.push((p & 0xff) as u8);
+    }
+    Ok(out)
+}
+
+/// Encode `SGILOG` (`Compression = 34676`) for `spp == 1` (LogL) or `spp == 3` (LogLuv).
+pub fn encode_logluv32(
+    raw: &[u8],
+    width: u32,
+    height: u32,
+    samples_per_pixel: u16,
+    datafmt: i32,
+) -> CoreResult<Vec<u8>> {
+    let w = width as usize;
+    let h = height as usize;
+    let npixels = w
+        .checked_mul(h)
+        .ok_or(TiffCoreError::InvalidGeometry("encode_logluv32 pixel count overflow"))?;
+    let elem_bytes = match (samples_per_pixel, datafmt) {
+        (1, 0) => 4,
+        (1, 1) => 2,
+        (1, 3) => 1,
+        (3, 0) => 12,
+        (3, 1) => 6,
+        (3, 3) => 3,
+        _ => {
+            return Err(TiffCoreError::InvalidArgument(format!(
+                "encode_logluv32: unsupported spp={samples_per_pixel} datafmt={datafmt}"
+            )));
+        }
+    };
+    let need = npixels
+        .checked_mul(elem_bytes)
+        .ok_or(TiffCoreError::InvalidGeometry("encode_logluv32 byte size overflow"))?;
+    if raw.len() != need {
+        return Err(TiffCoreError::InvalidArgument(format!(
+            "encode_logluv32: raw length {} does not match {need}",
+            raw.len()
+        )));
+    }
+    let planes: &[u32] = if samples_per_pixel == 1 { &[8, 0] } else { &[24, 16, 8, 0] };
+    let mut row_tp = vec![0u32; w];
+    let mut out = Vec::with_capacity(npixels * planes.len());
+    for y in 0..h {
+        let row = &raw[y * w * elem_bytes..(y + 1) * w * elem_bytes];
+        for (x, px) in row.chunks_exact(elem_bytes).enumerate() {
+            row_tp[x] = match (samples_per_pixel, datafmt) {
+                (1, 0) => (logl16_from_y(f64::from(read_ne_f32(px))) as u16) as u32,
+                (1, 1) => (read_ne_i16(px) as u16) as u32,
+                (1, 3) => {
+                    let yval = (f64::from(px[0]) / 255.0).powi(2);
+                    (logl16_from_y(yval) as u16) as u32
+                }
+                (3, 0) => pack_luv32_from_xyz([read_ne_f32(&px[0..4]), read_ne_f32(&px[4..8]), read_ne_f32(&px[8..12])]),
+                (3, 3) => pack_luv32_from_xyz(rgb8_to_xyz(px[0], px[1], px[2])),
+                _ => {
+                    let l16 = (read_ne_i16(&px[0..2]) as u16) as u32;
+                    let u15 = i32::from(read_ne_i16(&px[2..4]));
+                    let v15 = i32::from(read_ne_i16(&px[4..6]));
+                    let ue = ((u15 as f64) * (UV_SCALE / 32768.0)).clamp(0.0, 255.0) as u32;
+                    let ve = ((v15 as f64) * (UV_SCALE / 32768.0)).clamp(0.0, 255.0) as u32;
+                    (l16 << 16) | (ue << 8) | ve
+                }
+            };
+        }
+        for &shft in planes {
+            encode_sgi_rle_plane(&row_tp, shft, &mut out);
         }
     }
     Ok(out)
@@ -1651,5 +2178,25 @@ mod tests {
         let valid_luv32 = [128, 0x3c, 128, 0x01, 128, 0x56, 128, 0xc2];
         let dec_luv32 = decode_logluv32(&valid_luv32, 2, 1, 3).unwrap();
         assert_eq!(dec_luv32.len(), 12);
+
+        // SGILOGDATAFMT read conversions (FLOAT=0, 16BIT=1, 8BIT=3) for spp=1 and spp=3.
+        let mut xyz_in = Vec::new();
+        for f in [0.2f32, 0.4, 0.1, 0.95, 1.0, 1.08] {
+            xyz_in.extend_from_slice(&f.to_ne_bytes());
+        }
+        let enc32 = encode_logluv32(&xyz_in, 2, 1, 3, 0).unwrap();
+        let luv16 = decode_logluv32(&enc32, 2, 1, 3).unwrap();
+        let xyz_out = convert_logluv_decoded(luv16.clone(), 3, 0).unwrap();
+        assert_eq!(xyz_out.len(), 24);
+        assert_eq!(convert_logluv_decoded(luv16, 3, 3).unwrap().len(), 6);
+
+        let mut y_in = Vec::new();
+        for f in [0.0f32, 0.2, 1.0] {
+            y_in.extend_from_slice(&f.to_ne_bytes());
+        }
+        let enc_l = encode_logluv32(&y_in, 3, 1, 1, 0).unwrap();
+        let l16 = decode_logluv32(&enc_l, 3, 1, 1).unwrap();
+        assert_eq!(convert_logluv_decoded(l16.clone(), 1, 0).unwrap().len(), 12);
+        assert_eq!(convert_logluv_decoded(l16, 1, 3).unwrap(), vec![0, 114, 255]);
     }
 }
