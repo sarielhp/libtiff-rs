@@ -845,6 +845,7 @@ fn read_rgba_contig_streaming<R: Read + Seek>(
     let x_end = win.col0.saturating_add(win.rwmin);
     let y_end = win.row0.saturating_add(win.rhmin);
     let y_base = win.rh - win.rhmin;
+    let mut chunk_buf: Vec<u8> = Vec::new();
 
     for idx in 0..nchunks as u32 {
         let geom = chunk_geom(doc, idx, is_tile)?;
@@ -866,16 +867,54 @@ fn read_rgba_contig_streaming<R: Read + Seek>(
             continue;
         }
         if uint_fast8 {
-            let data = match doc.decode_encoded_chunk(idx, is_tile, ChunkMode::RgbaSamples) {
-                Ok(d) => d,
-                Err(e) => {
-                    if stop_on_error {
-                        return Err(e);
+            let row_bytes = (geom.chunk_w as usize).saturating_mul(geom.spp_chunk.max(1));
+            let strip_bytes = row_bytes.saturating_mul(geom.chunk_h as usize);
+            if !is_tile
+                && info.compression == 1
+                && info.fill_order == 1
+                && !packed_ycbcr
+                && strip_bytes > 96 * 1024
+                && row_bytes > 0
+            {
+                let cy_start = win.row0.saturating_sub(y0);
+                let cy_end = geom.chunk_h.min(y_end.saturating_sub(y0));
+                let batch_rows = ((64 * 1024) / row_bytes).max(1) as u32;
+                let mut cy = cy_start;
+                while cy < cy_end {
+                    let take = batch_rows.min(cy_end - cy);
+                    if let Err(e) = doc.read_uncompressed_strip_rows(idx, cy, take, &mut chunk_buf) {
+                        if stop_on_error {
+                            return Err(e);
+                        }
+                        break;
                     }
-                    continue;
+                    let batch_geom = ChunkGeom {
+                        chunk_w: geom.chunk_w,
+                        chunk_h: take,
+                        spp_chunk: geom.spp_chunk,
+                    };
+                    write_chunk_u8(
+                        ctx,
+                        info,
+                        &batch_geom,
+                        &chunk_buf,
+                        x0,
+                        y0 + cy,
+                        win,
+                        stop_on_error,
+                        out,
+                    )?;
+                    cy += take;
                 }
-            };
-            write_chunk_u8(ctx, info, &geom, &data, x0, y0, win, stop_on_error, out)?;
+                continue;
+            }
+            if let Err(e) = doc.decode_encoded_chunk_into(idx, is_tile, ChunkMode::RgbaSamples, &mut chunk_buf) {
+                if stop_on_error {
+                    return Err(e);
+                }
+                continue;
+            }
+            write_chunk_u8(ctx, info, &geom, &chunk_buf, x0, y0, win, stop_on_error, out)?;
         } else if uint_sub8 {
             let data = match doc.decode_encoded_chunk(idx, is_tile, ChunkMode::RgbaSamples) {
                 Ok(d) => d,
@@ -958,6 +997,19 @@ fn write_chunk_u8(
         let row_src = (cy * geom.chunk_w) as usize * spp;
         let row_dst = (oy * win.rw) as usize;
         let x_dst_base = (x0 + cx_start - win.col0) as usize;
+        if fast_rgb && !win.flip_h && spp == 3 {
+            let need = row_src + cx_end as usize * 3;
+            let n_px = (cx_end - cx_start) as usize;
+            let dst_off = row_dst + x_dst_base;
+            if need <= data.len() && dst_off + n_px <= out.len() {
+                let src = &data[row_src + cx_start as usize * 3..need];
+                let dst = &mut out[dst_off..dst_off + n_px];
+                for (d, s) in dst.iter_mut().zip(src.chunks_exact(3)) {
+                    *d = u32::from_le_bytes([s[0], s[1], s[2], 255]);
+                }
+                continue;
+            }
+        }
         if fast_rgb && !win.flip_h {
             let need = row_src + cx_end as usize * spp;
             if need <= data.len() {
@@ -965,6 +1017,19 @@ fn write_chunk_u8(
                     let s = row_src + cx as usize * spp;
                     out[row_dst + x_dst_base + i] =
                         u32::from_le_bytes([data[s], data[s + 1], data[s + 2], 255]);
+                }
+                continue;
+            }
+        }
+        if fast_rgba && !win.flip_h && spp == 4 {
+            let need = row_src + cx_end as usize * 4;
+            let n_px = (cx_end - cx_start) as usize;
+            let dst_off = row_dst + x_dst_base;
+            if need <= data.len() && dst_off + n_px <= out.len() {
+                let src = &data[row_src + cx_start as usize * 4..need];
+                let dst = &mut out[dst_off..dst_off + n_px];
+                for (d, s) in dst.iter_mut().zip(src.chunks_exact(4)) {
+                    *d = u32::from_le_bytes([s[0], s[1], s[2], s[3]]);
                 }
                 continue;
             }

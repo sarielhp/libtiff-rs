@@ -260,9 +260,18 @@ enum DirMode {
     Custom { offset: u64 },
 }
 
+struct ReusableZlib(flate2::Decompress);
+
+impl std::fmt::Debug for ReusableZlib {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReusableZlib").finish()
+    }
+}
+
 #[derive(Debug)]
 struct CachedStrip {
     strip: u32,
+    row_start: u32,
     data: Vec<u8>,
 }
 
@@ -351,6 +360,12 @@ pub struct TiffDocument<R: Read + Seek> {
     custom_chain_seen: HashSet<u64>,
     /// Custom/SubIFD offsets whose outgoing `NextIFD` link is a loop edge.
     custom_loop_sources: HashSet<u64>,
+    /// Cached EOF offset for read-only documents so strip/tile reads avoid extra seeks.
+    cached_file_len: Option<u64>,
+    /// Reusable raw compressed-byte scratch buffer to avoid per-chunk reallocations.
+    scratch_raw: Vec<u8>,
+    /// Reusable zlib decompression state (avoids per-strip InflateState allocations).
+    scratch_zlib: ReusableZlib,
 }
 
 fn build_tiff_limits(options: &OpenOptions) -> tiff::decoder::Limits {
@@ -438,6 +453,9 @@ impl<R: Read + Seek> TiffDocument<R> {
                 has_chain_cycle: chain.has_cycle,
                 custom_chain_seen: HashSet::new(),
                 custom_loop_sources: HashSet::new(),
+                cached_file_len: None,
+                scratch_raw: Vec::new(),
+                scratch_zlib: ReusableZlib(flate2::Decompress::new(true)),
             };
             doc.sync_sgilog_format();
             let ifd_alloc = (doc.info.present_tags.len() as u64)
@@ -478,6 +496,9 @@ impl<R: Read + Seek> TiffDocument<R> {
             has_chain_cycle: false,
             custom_chain_seen: HashSet::new(),
             custom_loop_sources: HashSet::new(),
+            cached_file_len: None,
+            scratch_raw: Vec::new(),
+            scratch_zlib: ReusableZlib(flate2::Decompress::new(true)),
         };
         doc.rebuild_main_snapshot();
         let ifd_alloc = (doc.info.present_tags.len() as u64)
@@ -562,6 +583,9 @@ impl<R: Read + Seek> TiffDocument<R> {
             has_chain_cycle: false,
             custom_chain_seen: HashSet::new(),
             custom_loop_sources: HashSet::new(),
+            cached_file_len: None,
+            scratch_raw: Vec::new(),
+            scratch_zlib: ReusableZlib(flate2::Decompress::new(true)),
         })
     }
 
@@ -1442,22 +1466,136 @@ impl<R: Read + Seek> TiffDocument<R> {
         Ok(n)
     }
 
+    fn current_file_len(&mut self) -> CoreResult<u64> {
+        if !self.is_write_mode() {
+            if let Some(len) = self.cached_file_len {
+                return Ok(len);
+            }
+            let len = self.io.inner_mut().seek(SeekFrom::End(0))?;
+            self.cached_file_len = Some(len);
+            return Ok(len);
+        }
+        Ok(self.io.inner_mut().seek(SeekFrom::End(0))?)
+    }
+
+    fn read_raw_chunk_into_scratch(&mut self, index: u32, is_tile: bool) -> CoreResult<usize> {
+        let (offset, bytecount) = self.strile_range(index, is_tile)?;
+        self.check_alloc(bytecount)?;
+        let n = usize::try_from(bytecount)
+            .map_err(|_| TiffCoreError::LimitsExceeded("raw chunk too large".to_string()))?;
+        let file_len = self.current_file_len()?;
+        if offset > file_len || bytecount > file_len - offset {
+            return Err(TiffCoreError::Io(std::io::Error::from(
+                std::io::ErrorKind::UnexpectedEof,
+            )));
+        }
+        let mut buf = std::mem::take(&mut self.scratch_raw);
+        buf.resize(n, 0);
+        let reader = self.io.inner_mut();
+        let res = (|| -> CoreResult<()> {
+            reader.seek(SeekFrom::Start(offset))?;
+            reader.read_exact(&mut buf[..n])?;
+            Ok(())
+        })();
+        self.scratch_raw = buf;
+        res?;
+        Ok(n)
+    }
+
+    /// Read a contiguous slice of uncompressed rows from `strip` into `buf` (reusing its capacity).
+    pub(crate) fn read_uncompressed_strip_rows(
+        &mut self,
+        strip: u32,
+        start_row: u32,
+        num_rows: u32,
+        buf: &mut Vec<u8>,
+    ) -> CoreResult<()> {
+        let row_bytes = usize::try_from(self.geometry.scanline_size_64())
+            .map_err(|_| TiffCoreError::InvalidGeometry("scanline size overflow"))?;
+        let want = (num_rows as usize)
+            .checked_mul(row_bytes)
+            .ok_or(TiffCoreError::LimitsExceeded("row window overflow".to_string()))?;
+        let (offset, bytecount) = self.strile_range(strip, false)?;
+        let file_len = self.current_file_len()?;
+        if offset > file_len || bytecount > file_len - offset {
+            return Err(TiffCoreError::Io(std::io::Error::from(
+                std::io::ErrorKind::UnexpectedEof,
+            )));
+        }
+        let byte_off_in_strip = (start_row as u64).saturating_mul(row_bytes as u64);
+        let avail_in_strip = bytecount.saturating_sub(byte_off_in_strip);
+        let copy_n = (avail_in_strip as usize).min(want);
+        buf.resize(want, 0);
+        if copy_n > 0 {
+            let reader = self.io.inner_mut();
+            reader.seek(SeekFrom::Start(offset + byte_off_in_strip))?;
+            reader.read_exact(&mut buf[..copy_n])?;
+        }
+        if copy_n < want {
+            buf[copy_n..want].fill(0);
+        }
+        let bps = self.info.bits_per_sample_scalar();
+        swap_to_host(&mut buf[..want], bps, self.big_endian_file);
+        Ok(())
+    }
+
     fn read_raw_chunk_vec(&mut self, index: u32, is_tile: bool) -> CoreResult<Vec<u8>> {
         let (offset, bytecount) = self.strile_range(index, is_tile)?;
         self.check_alloc(bytecount)?;
         let n = usize::try_from(bytecount)
             .map_err(|_| TiffCoreError::LimitsExceeded("raw chunk too large".to_string()))?;
-        let reader = self.io.inner_mut();
-        let file_len = reader.seek(SeekFrom::End(0))?;
+        let file_len = self.current_file_len()?;
         if offset > file_len || bytecount > file_len - offset {
             return Err(TiffCoreError::Io(std::io::Error::from(
                 std::io::ErrorKind::UnexpectedEof,
             )));
         }
         let mut buf = vec![0u8; n];
+        let reader = self.io.inner_mut();
         reader.seek(SeekFrom::Start(offset))?;
         reader.read_exact(&mut buf)?;
         Ok(buf)
+    }
+
+    /// Direct zero-allocation read for uncompressed chunks into caller's output slice.
+    fn read_uncompressed_chunk_into(
+        &mut self,
+        index: u32,
+        is_tile: bool,
+        out: &mut [u8],
+    ) -> CoreResult<usize> {
+        let (_chunk_w, _chunk_h, _spp_chunk, expected, _packed_ycbcr) =
+            self.prepare_chunk_params(index, is_tile)?;
+        let expected_usize = usize::try_from(expected)
+            .map_err(|_| TiffCoreError::LimitsExceeded("chunk too large".to_string()))?;
+        if out.len() < expected_usize {
+            return Err(TiffCoreError::InsufficientBuffer {
+                needed: expected_usize,
+                provided: out.len(),
+            });
+        }
+        let (offset, bytecount) = self.strile_range(index, is_tile)?;
+        self.check_alloc(expected)?;
+        let file_len = self.current_file_len()?;
+        if offset > file_len || bytecount > file_len - offset {
+            return Err(TiffCoreError::Io(std::io::Error::from(
+                std::io::ErrorKind::UnexpectedEof,
+            )));
+        }
+        let raw_len = usize::try_from(bytecount)
+            .map_err(|_| TiffCoreError::LimitsExceeded("raw chunk too large".to_string()))?;
+        let copy_n = raw_len.min(expected_usize);
+        let reader = self.io.inner_mut();
+        if copy_n > 0 {
+            reader.seek(SeekFrom::Start(offset))?;
+            reader.read_exact(&mut out[..copy_n])?;
+        }
+        if copy_n < expected_usize {
+            out[copy_n..expected_usize].fill(0);
+        }
+        let bps = self.info.bits_per_sample_scalar();
+        swap_to_host(&mut out[..expected_usize], bps, self.big_endian_file);
+        Ok(expected_usize)
     }
 
     fn strile_range(&self, index: u32, is_tile: bool) -> CoreResult<(u64, u64)> {
@@ -1494,8 +1632,90 @@ impl<R: Read + Seek> TiffDocument<R> {
         if (strip as usize) >= self.info.strip_offsets.len() {
             return Err(TiffCoreError::StripOutOfRange(strip));
         }
+        if let Some(n) = self.try_read_chunk_into(strip, false, out)? {
+            return Ok(n);
+        }
         let data = self.decode_encoded_chunk(strip, false, ChunkMode::Encoded)?;
         copy_to_out(&data, out)
+    }
+
+    /// Direct zero-intermediate-buffer decode into caller `out` for common
+    /// uncompressed, LZW, Deflate, and Zstd chunks.
+    fn try_read_chunk_into(
+        &mut self,
+        index: u32,
+        is_tile: bool,
+        out: &mut [u8],
+    ) -> CoreResult<Option<usize>> {
+        let compression = self.info.compression;
+        if self.info.fill_order != 1 || !matches!(compression, 1 | 5 | 8 | 32946 | 50000) {
+            return Ok(None);
+        }
+        let bps = self.info.bits_per_sample_scalar();
+        if compression != 1 && !(bps == 1 || bps == 2 || bps == 4 || bps % 8 == 0) {
+            return Ok(None);
+        }
+        let (chunk_w, chunk_h, spp_chunk, expected, packed_ycbcr) =
+            self.prepare_chunk_params(index, is_tile)?;
+        if packed_ycbcr {
+            return Ok(None);
+        }
+        if compression == 1 {
+            return self.read_uncompressed_chunk_into(index, is_tile, out).map(Some);
+        }
+        let expected_usize = usize::try_from(expected)
+            .map_err(|_| TiffCoreError::LimitsExceeded("chunk too large".to_string()))?;
+        if out.len() < expected_usize {
+            return Err(TiffCoreError::InsufficientBuffer {
+                needed: expected_usize,
+                provided: out.len(),
+            });
+        }
+        self.check_alloc(expected)?;
+        let raw_n = self.read_raw_chunk_into_scratch(index, is_tile)?;
+        let raw_buf = std::mem::take(&mut self.scratch_raw);
+        let res = match compression {
+            5 => {
+                let is_lsb = raw_n >= 2 && raw_buf[0] == 0 && raw_buf[1] & 0x1 != 0;
+                if is_lsb {
+                    self.scratch_raw = raw_buf;
+                    return Ok(None);
+                }
+                decode_lzw_msb_into(&raw_buf[..raw_n], &mut out[..expected_usize]).map(|_| ())
+            }
+            8 | 32946 => decode_deflate_into(
+                &mut self.scratch_zlib.0,
+                &raw_buf[..raw_n],
+                &mut out[..expected_usize],
+            ),
+            50000 => decode_zstd_into(&raw_buf[..raw_n], &mut out[..expected_usize]),
+            _ => unreachable!(),
+        };
+        self.scratch_raw = raw_buf;
+        res?;
+        let sample_format = if self.info.planar_config == 2 {
+            let spp_plane = self.strips_per_plane();
+            let plane = if spp_plane == 0 {
+                0
+            } else {
+                index / spp_plane
+            };
+            self.info.sample_format_at(plane as usize)
+        } else {
+            self.info.sample_format_scalar()
+        };
+        let predictor = effective_predictor(compression, self.info.predictor);
+        postprocess_encoded(
+            &mut out[..expected_usize],
+            chunk_w,
+            spp_chunk,
+            chunk_h,
+            bps,
+            predictor,
+            sample_format,
+            self.big_endian_file,
+        )?;
+        Ok(Some(expected_usize))
     }
 
     /// Read and decode a tile (`TIFFReadEncodedTile`): full padded tile
@@ -1508,6 +1728,9 @@ impl<R: Read + Seek> TiffDocument<R> {
         }
         if (tile as usize) >= self.info.tile_offsets.len() {
             return Err(TiffCoreError::TileOutOfRange(tile));
+        }
+        if let Some(n) = self.try_read_chunk_into(tile, true, out)? {
+            return Ok(n);
         }
         let data = self.decode_encoded_chunk(tile, true, ChunkMode::Encoded)?;
         copy_to_out(&data, out)
@@ -1575,17 +1798,68 @@ impl<R: Read + Seek> TiffDocument<R> {
         } else {
             in_plane
         };
+        let within = (row - in_plane * eff_rps) as u32;
+        let strip_rows = self.strip_rows_actual(strip)?;
+        let packed_ycbcr = self.info.photometric == Some(6)
+            && self.info.planar_config == 1
+            && self.info.samples_per_pixel == 3
+            && self.info.ycbcr_subsampling != [1, 1]
+            && !self.geometry.upsampled;
+        let est_strip_bytes = (scanline as u64).saturating_mul(u64::from(strip_rows));
+        if self.info.compression == 1
+            && self.info.fill_order == 1
+            && !packed_ycbcr
+            && est_strip_bytes > 96 * 1024
+        {
+            let rows_per_win = ((64 * 1024) / scanline).max(1) as u32;
+            let win_start = (within / rows_per_win) * rows_per_win;
+            let win_rows = rows_per_win.min(strip_rows.saturating_sub(win_start));
+            let need = match &self.scanline_cache {
+                Some(c) => c.strip != strip || c.row_start != win_start,
+                None => true,
+            };
+            if need {
+                let mut buf = self
+                    .scanline_cache
+                    .take()
+                    .map(|c| c.data)
+                    .unwrap_or_default();
+                let res = self.read_uncompressed_strip_rows(strip, win_start, win_rows, &mut buf);
+                if res.is_ok() {
+                    self.scanline_cache = Some(CachedStrip {
+                        strip,
+                        row_start: win_start,
+                        data: buf,
+                    });
+                }
+                res?;
+            }
+            let cache = self.scanline_cache.as_ref().unwrap();
+            let start = (within - win_start) as usize * scanline;
+            let avail = cache.data.len().saturating_sub(start);
+            let copied = avail.min(scanline);
+            if copied > 0 {
+                out[..copied].copy_from_slice(&cache.data[start..start + copied]);
+            }
+            if copied < scanline {
+                out[copied..scanline].fill(0);
+            }
+            return Ok(());
+        }
         let need_decode = match &self.scanline_cache {
-            Some(cache) => cache.strip != strip,
+            Some(cache) => cache.strip != strip || cache.row_start != 0,
             None => true,
         };
         if need_decode {
             let data = self.decode_encoded_chunk(strip, false, ChunkMode::Encoded)?;
-            self.scanline_cache = Some(CachedStrip { strip, data });
+            self.scanline_cache = Some(CachedStrip {
+                strip,
+                row_start: 0,
+                data,
+            });
         }
         let cache = self.scanline_cache.as_ref().unwrap();
-        let within = (row - in_plane * eff_rps) as usize;
-        let start = within * scanline;
+        let start = within as usize * scanline;
         let avail = cache.data.len().saturating_sub(start);
         let copied = avail.min(scanline);
         if copied > 0 {
@@ -1609,7 +1883,7 @@ impl<R: Read + Seek> TiffDocument<R> {
     ) -> CoreResult<usize> {
         if !self.info.is_tiled {
             return Err(TiffCoreError::InvalidArgument(
-                "TIFFReadTile: Can not read tiles from a striped image".to_string(),
+                "TIFFReadEncodedTile: Can not read tiles from a striped image".to_string(),
             ));
         }
         if !self.geometry.check_tile(x, y, z, sample) {
@@ -1907,6 +2181,28 @@ impl<R: Read + Seek> TiffDocument<R> {
         Ok(copy_len)
     }
 
+    /// Decoded chunk bytes reusing `out_buf`'s capacity across multiple chunks.
+    pub(crate) fn decode_encoded_chunk_into(
+        &mut self,
+        chunk_index: u32,
+        is_tile: bool,
+        mode: ChunkMode,
+        out_buf: &mut Vec<u8>,
+    ) -> CoreResult<()> {
+        let (_cw, _ch, _spp_c, expected, packed_ycbcr) =
+            self.prepare_chunk_params(chunk_index, is_tile)?;
+        let expected_usize = usize::try_from(expected)
+            .map_err(|_| TiffCoreError::LimitsExceeded("chunk too large".to_string()))?;
+        if !packed_ycbcr && self.info.fill_order == 1 && matches!(self.info.compression, 5 | 8 | 32946 | 50000) {
+            out_buf.resize(expected_usize, 0);
+            if self.try_read_chunk_into(chunk_index, is_tile, &mut out_buf[..expected_usize])?.is_some() {
+                return Ok(());
+            }
+        }
+        *out_buf = self.decode_encoded_chunk(chunk_index, is_tile, mode)?;
+        Ok(())
+    }
+
     /// Decoded chunk bytes by chunk index (encoded or RGBA-sample mode).
     pub(crate) fn decode_encoded_chunk(
         &mut self,
@@ -1949,19 +2245,22 @@ impl<R: Read + Seek> TiffDocument<R> {
         let fill_order = self.info.fill_order;
 
         match compression {
-            1 | 32773 | 2 | 3 | 32771 => {
+            1 => {
+                if fill_order == 2 {
+                    reverse_bits_bytes(&mut raw);
+                }
+                raw.resize(expected_usize, 0);
+                if !packed_ycbcr {
+                    swap_to_host(&mut raw, bps, self.big_endian_file);
+                }
+                Ok(raw)
+            }
+            32773 | 2 | 3 | 32771 => {
                 if fill_order == 2 {
                     reverse_bits_bytes(&mut raw);
                 }
                 let mut decoded = vec![0u8; expected_usize];
                 match compression {
-                    1 => {
-                        let n = raw.len().min(decoded.len());
-                        decoded[..n].copy_from_slice(&raw[..n]);
-                        if !packed_ycbcr {
-                            swap_to_host(&mut decoded, bps, self.big_endian_file);
-                        }
-                    }
                     32773 => {
                         unpack_packbits(&raw, &mut decoded);
                         if !packed_ycbcr {
@@ -2282,6 +2581,26 @@ impl<R: Read + Seek> TiffDocument<R> {
         } else {
             self.info.sample_format_scalar()
         };
+        if matches!(compression, 8 | 32946 | 50000)
+            && (bps == 1 || bps == 2 || bps == 4 || bps % 8 == 0)
+        {
+            let mut buf = if compression == 50000 {
+                decode_zstd(&raw, expected)?
+            } else {
+                decode_deflate(&raw, expected)?
+            };
+            postprocess_encoded(
+                &mut buf,
+                chunk_w,
+                spp_chunk,
+                chunk_h,
+                bps,
+                predictor,
+                sample_format,
+                self.big_endian_file,
+            )?;
+            return Ok(buf);
+        }
         // Decode without predictor inside the synthetic image (its file
         // is little-endian, so it cannot represent big-endian predictor
         // streams), then apply endian swap + predictor here, where the
@@ -2490,6 +2809,9 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             has_chain_cycle: false,
             custom_chain_seen: HashSet::new(),
             custom_loop_sources: HashSet::new(),
+            cached_file_len: None,
+            scratch_raw: Vec::new(),
+            scratch_zlib: ReusableZlib(flate2::Decompress::new(true)),
         };
         doc.check_alloc(256)?;
         doc.sync_write_snapshot();
@@ -2535,6 +2857,9 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             has_chain_cycle: false,
             custom_chain_seen: HashSet::new(),
             custom_loop_sources: HashSet::new(),
+            cached_file_len: None,
+            scratch_raw: Vec::new(),
+            scratch_zlib: ReusableZlib(flate2::Decompress::new(true)),
         };
         doc.check_alloc(256)?;
         doc.sync_write_snapshot();
@@ -2578,6 +2903,9 @@ impl<R: Read + Write + Seek> TiffDocument<R> {
             has_chain_cycle: false,
             custom_chain_seen: HashSet::new(),
             custom_loop_sources: HashSet::new(),
+            cached_file_len: None,
+            scratch_raw: Vec::new(),
+            scratch_zlib: ReusableZlib(flate2::Decompress::new(true)),
         };
         doc.check_alloc(256)?;
         if !chain.entries.is_empty() && !mode.contains('h') {
@@ -3664,17 +3992,285 @@ pub(crate) fn max1(v: u16) -> u16 {
     v.max(1)
 }
 
+fn decode_deflate_into(dec: &mut flate2::Decompress, raw: &[u8], out: &mut [u8]) -> CoreResult<()> {
+    dec.reset(true);
+    let expected = out.len();
+    let mut in_pos = 0usize;
+    let mut out_pos = 0usize;
+    while out_pos < expected {
+        let before_in = dec.total_in();
+        let before_out = dec.total_out();
+        let status = dec
+            .decompress(&raw[in_pos..], &mut out[out_pos..], flate2::FlushDecompress::None)
+            .map_err(|e| TiffCoreError::Decode(format!("deflate decode failed: {e}")))?;
+        in_pos += (dec.total_in() - before_in) as usize;
+        out_pos += (dec.total_out() - before_out) as usize;
+        match status {
+            flate2::Status::StreamEnd => break,
+            flate2::Status::Ok => {}
+            flate2::Status::BufError => {
+                if dec.total_in() == before_in && dec.total_out() == before_out {
+                    return Err(TiffCoreError::Decode(
+                        "deflate stream truncated or corrupted".to_string(),
+                    ));
+                }
+            }
+        }
+    }
+    if out_pos < expected {
+        out[out_pos..expected].fill(0);
+    }
+    Ok(())
+}
+
+fn decode_deflate(raw: &[u8], expected: usize) -> CoreResult<Vec<u8>> {
+    let mut out = vec![0u8; expected];
+    let mut dec = flate2::Decompress::new(true);
+    decode_deflate_into(&mut dec, raw, &mut out)?;
+    Ok(out)
+}
+
+fn decode_zstd_into(raw: &[u8], out: &mut [u8]) -> CoreResult<()> {
+    use std::io::Read;
+    let expected = out.len();
+    let mut dec = zstd::stream::Decoder::new(raw)
+        .map_err(|e| TiffCoreError::Decode(format!("zstd init failed: {e}")))?;
+    let mut pos = 0usize;
+    while pos < expected {
+        match dec.read(&mut out[pos..]) {
+            Ok(0) => break,
+            Ok(n) => pos += n,
+            Err(e) => {
+                return Err(TiffCoreError::Decode(format!(
+                    "zstd decode failed: {e}"
+                )));
+            }
+        }
+    }
+    if pos < expected {
+        out[pos..expected].fill(0);
+    }
+    Ok(())
+}
+
+fn decode_zstd(raw: &[u8], expected: usize) -> CoreResult<Vec<u8>> {
+    let mut out = vec![0u8; expected];
+    decode_zstd_into(raw, &mut out)?;
+    Ok(out)
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct LzwEntry {
+    prefix: u16,
+    length: u16,
+    suffix: u8,
+    first: u8,
+    _pad: u16,
+}
+
+/// Fast L1-cached MSB-first TIFF LZW decoder writing directly into `out`.
+fn decode_lzw_msb_into(raw: &[u8], out: &mut [u8]) -> CoreResult<usize> {
+    const CLEAR: usize = 256;
+    const EOI: usize = 257;
+    const FIRST_CODE: usize = 258;
+    const NO_CODE: u16 = u16::MAX;
+    const DEF_ENTRY: LzwEntry = LzwEntry {
+        prefix: NO_CODE,
+        length: 1,
+        suffix: 0,
+        first: 0,
+        _pad: 0,
+    };
+
+    let expected = out.len();
+    if expected == 0 {
+        return Ok(0);
+    }
+
+    let mut table = [DEF_ENTRY; 4096];
+    for (i, slot) in table[..256].iter_mut().enumerate() {
+        slot.suffix = i as u8;
+        slot.first = i as u8;
+    }
+
+    let mut in_pos = 0usize;
+    let mut out_pos = 0usize;
+    let mut bit_buf: u64 = 0;
+    let mut bits_in_buf: u32 = 0;
+
+    let mut nbits: u32 = 9;
+    let mut next_code: usize = FIRST_CODE;
+    let mut max_code: usize = 510;
+    let mut old_code: usize = usize::MAX;
+
+    loop {
+        if bits_in_buf < nbits {
+            if in_pos + 8 <= raw.len() {
+                let bytes = ((63 - bits_in_buf) >> 3) as usize;
+                let bits = (bytes as u32) * 8;
+                let w = u64::from_be_bytes([
+                    raw[in_pos],
+                    raw[in_pos + 1],
+                    raw[in_pos + 2],
+                    raw[in_pos + 3],
+                    raw[in_pos + 4],
+                    raw[in_pos + 5],
+                    raw[in_pos + 6],
+                    raw[in_pos + 7],
+                ]);
+                let masked = w >> (64 - bits);
+                bit_buf |= masked << (64 - bits_in_buf - bits);
+                bits_in_buf += bits;
+                in_pos += bytes;
+            } else {
+                while bits_in_buf < nbits && in_pos < raw.len() {
+                    bit_buf |= u64::from(raw[in_pos]) << (56 - bits_in_buf);
+                    bits_in_buf += 8;
+                    in_pos += 1;
+                }
+                if bits_in_buf < nbits {
+                    return Err(TiffCoreError::Decode(
+                        "LZW stream ended early".to_string(),
+                    ));
+                }
+            }
+        }
+
+        let code = (bit_buf >> (64 - nbits)) as usize;
+        bit_buf <<= nbits;
+        bits_in_buf -= nbits;
+
+        if code < 256 {
+            if old_code != usize::MAX {
+                if next_code < 4096 {
+                    let old_ent = table[old_code & 4095];
+                    table[next_code] = LzwEntry {
+                        prefix: old_code as u16,
+                        length: old_ent.length.saturating_add(1),
+                        suffix: code as u8,
+                        first: old_ent.first,
+                        _pad: 0,
+                    };
+                    next_code += 1;
+                    if next_code > max_code && nbits < 12 {
+                        nbits += 1;
+                        max_code = (1usize << nbits) - 2;
+                    }
+                } else {
+                    return Err(TiffCoreError::Decode(
+                        "LZW code table overflow without clear".to_string(),
+                    ));
+                }
+            }
+            out[out_pos] = code as u8;
+            out_pos += 1;
+            old_code = code;
+            if out_pos >= expected {
+                break;
+            }
+            continue;
+        }
+        if code == EOI {
+            break;
+        }
+        if code == CLEAR {
+            nbits = 9;
+            next_code = FIRST_CODE;
+            max_code = 510;
+            old_code = usize::MAX;
+            continue;
+        }
+        if old_code == usize::MAX {
+            return Err(TiffCoreError::Decode(format!(
+                "LZW invalid initial code {code} after clear"
+            )));
+        }
+
+        let new_suffix = if code < next_code {
+            table[code & 4095].first
+        } else if code == next_code && next_code < 4096 {
+            table[old_code & 4095].first
+        } else {
+            return Err(TiffCoreError::Decode(format!(
+                "LZW invalid code {code} (next_code={next_code})"
+            )));
+        };
+
+        if next_code < 4096 {
+            let old_ent = table[old_code & 4095];
+            table[next_code] = LzwEntry {
+                prefix: old_code as u16,
+                length: old_ent.length.saturating_add(1),
+                suffix: new_suffix,
+                first: old_ent.first,
+                _pad: 0,
+            };
+            next_code += 1;
+            if next_code > max_code && nbits < 12 {
+                nbits += 1;
+                max_code = (1usize << nbits) - 2;
+            }
+        } else {
+            return Err(TiffCoreError::Decode(
+                "LZW code table overflow without clear".to_string(),
+            ));
+        }
+
+        let ent = table[code & 4095];
+        let clen = ent.length as usize;
+        if clen == 2 && out_pos + 2 <= expected {
+            out[out_pos] = ent.first;
+            out[out_pos + 1] = ent.suffix;
+            out_pos += 2;
+        } else if out_pos + clen <= expected {
+            let mut cur = code;
+            for dst in out[out_pos..out_pos + clen].iter_mut().rev() {
+                let e = table[cur & 4095];
+                *dst = e.suffix;
+                cur = e.prefix as usize;
+            }
+            out_pos += clen;
+        } else {
+            let keep = expected - out_pos;
+            let skip = clen - keep;
+            let mut cur = code;
+            for _ in 0..skip {
+                cur = table[cur & 4095].prefix as usize;
+            }
+            for dst in out[out_pos..expected].iter_mut().rev() {
+                let e = table[cur & 4095];
+                *dst = e.suffix;
+                cur = e.prefix as usize;
+            }
+            out_pos = expected;
+        }
+
+        old_code = code;
+        if out_pos >= expected {
+            break;
+        }
+    }
+    if out_pos < expected {
+        out[out_pos..expected].fill(0);
+    }
+    Ok(out_pos)
+}
+
+fn decode_lzw_msb(raw: &[u8], expected: usize) -> CoreResult<Vec<u8>> {
+    let mut out = vec![0u8; expected];
+    decode_lzw_msb_into(raw, &mut out)?;
+    Ok(out)
+}
+
 /// Decode a TIFF LZW stream (standard MSB with TIFF size switch, or old-style LSB).
 fn decode_lzw(raw: &[u8], expected: usize, lsb_compat: bool) -> CoreResult<Vec<u8>> {
-    let mut dec = if lsb_compat {
-        weezl::decode::Configuration::new(weezl::BitOrder::Lsb, 8)
-            .with_yield_on_full_buffer(true)
-            .build()
-    } else {
-        weezl::decode::Configuration::with_tiff_size_switch(weezl::BitOrder::Msb, 8)
-            .with_yield_on_full_buffer(true)
-            .build()
-    };
+    if !lsb_compat {
+        return decode_lzw_msb(raw, expected);
+    }
+    let mut dec = weezl::decode::Configuration::new(weezl::BitOrder::Lsb, 8)
+        .with_yield_on_full_buffer(true)
+        .build();
     let mut out = vec![0u8; expected];
     let mut inpos = 0usize;
     let mut outpos = 0usize;
