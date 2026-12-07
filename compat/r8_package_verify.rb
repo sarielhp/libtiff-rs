@@ -162,7 +162,7 @@ module R8PackageVerify
     ldd_out, = run!(['ldd', bin204])
     abort("Dynamic binary resolved wrong libtiff:\n#{ldd_out}") unless ldd_out.include?(File.join(lib_dir, 'libtiff.so.6'))
 
-    out, = run!([bin204])
+    out, = run!([bin204, WORK])
     abort("Unexpected sym204 output: #{out}") unless out.include?('F:tag_matrix=LibTiffR6')
 
     bin_codecs = File.join(WORK, 'codecs_dyn')
