@@ -12,7 +12,13 @@ module TiffPackager
   SONAME_MAJOR = 'libtiff.so.6'
   SONAME_LINK = 'libtiff.so'
   STATIC_NAME = 'libtiff.a'
-  HEADERS = %w[tiff.h tiffio.h tiffvers.h tiffconf.h].freeze
+  CXX_SONAME_FULL = 'libtiffxx.so.6.3.0'
+  CXX_SONAME_MAJOR = 'libtiffxx.so.6'
+  CXX_SONAME_LINK = 'libtiffxx.so'
+  CXX_STATIC_NAME = 'libtiffxx.a'
+  CXX_SRC = File.join(ROOT, 'crates/tiff-ffi/cxx/tif_stream.cpp').freeze
+  CXX_MAP = File.join(ROOT, 'crates/tiff-ffi/cxx/libtiffxx.map').freeze
+  HEADERS = %w[tiff.h tiffio.h tiffio.hxx tiffvers.h tiffconf.h].freeze
 
   PKG_CONFIG_TEMPLATE = <<~PC.freeze
     prefix=${pcfiledir}/../..
@@ -48,6 +54,15 @@ module TiffPackager
         IMPORTED_LOCATION "${_tiff_prefix}/lib/#{SONAME_FULL}"
         IMPORTED_SONAME "#{SONAME_MAJOR}"
         INTERFACE_INCLUDE_DIRECTORIES "${TIFF_INCLUDE_DIRS}"
+      )
+    endif()
+    if(NOT TARGET TIFF::CXX AND EXISTS "${_tiff_prefix}/lib/#{CXX_SONAME_FULL}")
+      add_library(TIFF::CXX SHARED IMPORTED)
+      set_target_properties(TIFF::CXX PROPERTIES
+        IMPORTED_LOCATION "${_tiff_prefix}/lib/#{CXX_SONAME_FULL}"
+        IMPORTED_SONAME "#{CXX_SONAME_MAJOR}"
+        INTERFACE_INCLUDE_DIRECTORIES "${TIFF_INCLUDE_DIRS}"
+        INTERFACE_LINK_LIBRARIES "TIFF::TIFF"
       )
     endif()
     unset(_tiff_prefix)
@@ -116,6 +131,31 @@ module TiffPackager
     dst_a
   end
 
+  def stage_cxx_libraries(libdir, incdir, strip_bins)
+    dst_so = File.join(libdir, CXX_SONAME_FULL)
+    run!('g++', '-O2', '-Wall', '-Wextra', '-fPIC', '-shared',
+         "-I#{incdir}", "-Wl,-soname,#{CXX_SONAME_MAJOR}",
+         "-Wl,--version-script=#{CXX_MAP}", '-Wl,-z,relro,-z,now',
+         CXX_SRC, "-L#{libdir}", '-ltiff', '-o', dst_so)
+    File.chmod(0o755, dst_so)
+    run!('strip', '--strip-unneeded', dst_so) if strip_bins
+    FileUtils.ln_sf(CXX_SONAME_FULL, File.join(libdir, CXX_SONAME_MAJOR))
+    FileUtils.ln_sf(CXX_SONAME_MAJOR, File.join(libdir, CXX_SONAME_LINK))
+
+    dst_a = File.join(libdir, CXX_STATIC_NAME)
+    obj = File.join(libdir, 'tif_stream.o')
+    begin
+      run!('g++', '-O2', '-Wall', '-Wextra', '-fPIC', "-I#{incdir}", '-c', CXX_SRC, '-o', obj)
+      FileUtils.rm_f(dst_a)
+      run!('ar', 'rcs', dst_a, obj)
+      File.chmod(0o644, dst_a)
+      run!('strip', '-g', dst_a) if strip_bins
+    ensure
+      FileUtils.rm_f(obj)
+    end
+    [dst_so, dst_a]
+  end
+
   def stage_headers(incdir)
     HEADERS.each do |name|
       src = File.join(ROOT, 'include', name)
@@ -154,11 +194,14 @@ module TiffPackager
     a_path = stage_static_library(libdir, opts[:strip])
 
     stage_headers(incdir)
+    cxx_so, cxx_a = stage_cxx_libraries(libdir, incdir, opts[:strip])
     stage_metadata(libdir)
 
     puts "Staged prefix=#{prefix}"
     puts "  shared: #{so_path} (#{File.size(so_path)} bytes)"
     puts "  static: #{a_path} (#{File.size(a_path)} bytes)"
+    puts "  cxx_shared: #{cxx_so} (#{File.size(cxx_so)} bytes)"
+    puts "  cxx_static: #{cxx_a} (#{File.size(cxx_a)} bytes)"
     puts "  headers: #{HEADERS.size} files in #{incdir}"
     puts "  pkgconfig: #{File.join(libdir, 'pkgconfig/libtiff-4.pc')}"
     puts "  cmake: #{File.join(libdir, 'cmake/tiff/tiff-config.cmake')}"

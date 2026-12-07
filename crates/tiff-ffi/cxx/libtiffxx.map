@@ -1,0 +1,8 @@
+LIBTIFFXX_4.0 {
+  global:
+    extern "C++" {
+      TIFFStreamOpen*;
+    };
+  local:
+    *;
+};
